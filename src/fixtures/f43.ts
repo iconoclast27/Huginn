@@ -85,6 +85,7 @@ function wellFormedArgs(verb: ManifestVerbShim): Record<string, unknown> {
         query: 'gamma',
         text: 'notes like this',
         id: 'daily-notes:show-today',
+        url: 'https://example.invalid', // adr-02 (2026-11-28): web__readUrl's well-formed slot
     };
     for (const key of verb.parameters.required ?? []) args[key] = sample[key];
     return args;

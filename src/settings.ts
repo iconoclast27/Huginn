@@ -45,6 +45,9 @@ export interface HuginnSettings {
     /** ADR-02 (Muninn root): the verbose lane trace switch — discrete
      *  checkpoint lines on this plugin's console log, off by default. */
     traceVerbosity: boolean;
+    /** adr-02 (Huginn root): external-reading family enabled from the UI. Default OFF
+     *  (executor's choice, disclosed at the act). */
+    webEnabled: boolean;
     /** Memory Feedback Loop, Step 8 (2026-11-23, docket addenda 28-31): retrieval budgets and
      *  the three score weights a tester can tune. First cut: defaults ride the ranker and the
      *  kinds; settings merge keeps old saved data valid. UI wiring is a later pass. */
@@ -61,6 +64,7 @@ export const DEFAULT_SETTINGS: HuginnSettings = {
     turnOpBound: 12,
     approvalMode: 'ASK',
     traceVerbosity: false, // ADR-02: lane trace off (settings knob)
+    webEnabled: false, // adr-02: web family off (UI knob, settings home)
     memory: {
         userEntryBudget: 10,
         userCharBudget: 2000,
@@ -108,6 +112,9 @@ export function sanitizeSettings(saved: unknown): HuginnSettings {
     }
     if (typeof s.traceVerbosity === 'boolean') {
         out.traceVerbosity = s.traceVerbosity;
+    }
+    if (typeof s.webEnabled === 'boolean') {
+        out.webEnabled = s.webEnabled;
     }
     // Loop Step 8: saved memory settings merge over the defaults field-wise; a missing
     // or malformed sub-object leaves the defaults intact (old saved data must not break).

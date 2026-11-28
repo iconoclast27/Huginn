@@ -15,6 +15,7 @@ export interface Hit {
     be: number;
     title: string;
     text: string;
+    stale: boolean | null;
 }
 
 export interface TextSearchResult {

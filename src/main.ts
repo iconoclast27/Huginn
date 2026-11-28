@@ -237,7 +237,7 @@ export default class HuginnPlugin extends Plugin {
                 turnOpBound: this.settings.turnOpBound,
                 traceVerbosity: this.settings.traceVerbosity,
                 gate: new ObsidianApprovalGate(this.app),
-                executors: createVerbExecutors(this.app, this.muninnApi),
+                executors: createVerbExecutors(this.app, this.muninnApi, this.settings.webEnabled),
                 readCurrent: createSurfaceRead(this.app).readCurrent,
                 getUserMemoryContext: async (scope?: string) => {
                     const ctx = await this.userMemory?.getContext(scope);
@@ -365,5 +365,15 @@ class HuginnSettingTab extends PluginSettingTab {
                     this.plugin.settings.traceVerbosity = value;
                     await this.plugin.saveData(this.plugin.settings);
                 }));
+
+            new Setting(containerEl)
+                .setName('Web reading')
+                .setDesc('Enable the external-reading (web__) family. Off by default; the verbs stay visible and answer honestly when disabled (adr-02: shape before function).')
+                .addToggle((toggle) => toggle
+                    .setValue(this.plugin.settings.webEnabled)
+                    .onChange(async (value) => {
+                        this.plugin.settings.webEnabled = value;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }));
     }
 }

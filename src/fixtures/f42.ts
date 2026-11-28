@@ -104,6 +104,8 @@ function main(): void {
         'command__execute', 'command__list', 'muninn__notesLike',
         'vault__headings', 'vault__links', 'vault__listFolder', 'vault__properties',
         'vault__readNote', 'vault__searchVault', 'vault__tags',
+        // adr-02 (2026-11-28): the web__ family lands ungated — the ungated set grows with it
+        'web__readUrl', 'web__search',
     ].join('|'));
 
     // V5
@@ -118,10 +120,10 @@ function main(): void {
     check('V5 mutation verbs require path', MANIFEST.every((v) =>
         !v.mutation || (v.parameters.required ?? []).includes('path')));
 
-    // V6 (the law sentence, Restart Ledger §2.2, pinned verbatim)
+    // V6 (the law sentence, Restart Ledger §2.2, re-anchored 2026-11-28 at the adr-03 label shift, pinned verbatim)
     const nl = MANIFEST.find((v) => v.name === 'muninn__notesLike');
     check('V6 honest label verbatim',
-        nl !== undefined && nl.description.includes('similarity match, not a lexical hit, not freshness'),
+        nl !== undefined && nl.description.includes('a row marked [STALE] drifted since its last scan (the lane repairs it)'),
         nl && nl.description);
 
     // V7 (teach pair — the two retrieval families name each other)
@@ -141,7 +143,8 @@ function main(): void {
     check('V8 the rest flag official',
         MANIFEST.every((v) =>
             v.name === 'vault__searchVault' || v.name.startsWith('command__') ||
-            v.name === 'muninn__notesLike' || v.surface === 'official'));
+            v.name === 'muninn__notesLike' || v.surface === 'official' ||
+            v.surface === 'web'));
 
     // V9 (no second source of semantic truth; no door re-implementation)
     check('V9 no Huginn verb claims semantics',

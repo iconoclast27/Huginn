@@ -28,6 +28,9 @@
 // (Design :43 malformed-payload class); the D-13 detector arrives as a caller-
 // supplied webToolClass predicate over EXECUTED calls (ADR 01 measured: no
 // manifest referent for the web class today — plumbing, not semantics).
+// adr-02 §5 (Huginn root): the default class is the MANIFEST name-class —
+// 'surface === web' — when no caller predicate is supplied. The disclosed gap
+// is closed: the D-13 detector finally has a manifest referent.
 // =============================================================================
 
 import { laneTrace } from '../trace.ts';
@@ -68,6 +71,12 @@ export interface TurnMessage {
  *  carrier; it rides ONLY as delimited quoted data at role:"tool". The
  *  delimiter wording is the executor's (f45 pins equality — wording changes
  *  need an act); the riding discipline is law. */
+/** adr-02 §5 (Huginn root): the default web-class referent — manifest name-class, not
+ *  a caller-supplied predicate (D-13's detector finally has a referent). */
+function webClassFromManifest(name: string): boolean {
+    return MANIFEST.some((v: ManifestVerb): boolean => v.name === name && v.surface === 'web');
+}
+
 export function wrapToolData(content: string, name: string, toolCallId: string): string {
     return `<<<huginn-tool-result name="${name}" id="${toolCallId}"\n${content}\n<<<end-huginn-tool-result>>>`;
 }
@@ -230,7 +239,8 @@ export interface TurnOptions {
     systemPrompt?: string;
     /** Modal diff dressing: the client's read seam (executor plumbing choice). */
     readCurrent?: (path: string) => string | null | undefined | Promise<string | null | undefined>;
-    /** D-13 class over EXECUTED call names (plumbing choice; semantics are D-13's). */
+    /** D-13 class over EXECUTED call names; ABSENT ⇒ the default class is the MANIFEST
+     *  name-class (`surface === 'web'`, adr-02 §5) — the caller override stays an override. */
     webToolClass?: (name: string) => boolean;
     /** Auto-decision notices surface here (ADR 01 "notice … should say so"). */
     onNotice?: (text: string) => void;
@@ -359,7 +369,7 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
             if (traceOn) { laneTrace(`applied=${call.name} gated=${gated} bytes=${res.content.length} err=${res.isError === true}`); }
             messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: res.isError === true ? true : undefined, content: wrapToolData(res.content, call.name, call.id) });
             outcome.calls.push({ name: call.name, gated, decision: 'applied', toolCallId: call.id });
-            if (opts.webToolClass && opts.webToolClass(call.name)) webReadingExecuted = true;
+            if ((opts.webToolClass ?? webClassFromManifest)(call.name)) webReadingExecuted = true;
         }
     }
     // §7 law half: the client counts rounds and caps the loop (H-f36: bound

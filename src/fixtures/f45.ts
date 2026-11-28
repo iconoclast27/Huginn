@@ -462,6 +462,45 @@ async function main(): Promise<void> {
         }
     }
 
+            // ---------- V6c — adr-02 §5: web class from MANIFEST (no fixture predicate) ----------
+            {
+                const consulted: Array<string> = [];
+                const notices: Array<string> = [];
+                const files = new Map<string, string>([['notes/x.md', 'X0.']]);
+                const localGate: ApprovalGate = {
+                    approve: async (request: ApprovalRequest, _signal?: AbortSignalLike): Promise<ApprovalResult | null> => {
+                        consulted.push(String(request.targetPath));
+                        return { approved: true };
+                    },
+                };
+                const executors: Record<string, (a: Record<string, unknown>) => Promise<{ content: string }>> = {
+                    'web__readUrl': async (a: Record<string, unknown>): Promise<{ content: string }> => ({ content: `web body read: ${String(a.url)}` }),
+                    'vault__write': async (a: Record<string, unknown>): Promise<{ content: string }> => {
+                        files.set(String(a.path), String(a.content));
+                        return { content: 'applied' };
+                    },
+                };
+                const client = new OllamaToolsClient({ baseUrl: 'http://canned.invalid:11434', model: 'canned-4b', timeoutMs: 90000 });
+                // Queued EXACTLY the scripted rounds (4: write1, web-class read, write2, answer).
+                queueScript(assistantChunks([{ id: 'c1', name: 'vault__write', args: { path: 'notes/w.md', content: 'W1.' } }], null));
+                queueScript(assistantChunks([{ id: 'c2', name: 'web__readUrl', args: { url: 'https://example.invalid' } }], null));
+                queueScript(assistantChunks([{ id: 'c3', name: 'vault__write', args: { path: 'notes/x.md', content: 'X2.' } }], null));
+                queueScript(assistantChunks([], 'done'));
+                const outcome = await runTurn('Write, read the web, write.', {
+                    transport: client, gate: localGate, executors,
+                    policy: { mode: 'AUTOAPPROVE' as ApprovalMode }, turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                    systemPrompt: 'You are Huginn.',
+                    onNotice: (t: string): void => { notices.push(t); },
+                    readCurrent: (path: string): Promise<string | null> => Promise.resolve<string | null>(files.get(path) ?? null),
+                    // NO webToolClass option: the default class is the manifest name-class.
+                });
+                check(consulted.length === 1 && consulted[0] === 'notes/x.md',
+                    `V6c: manifest-derived class — write#1 auto (no web yet); write#2 paused (web__ read this turn) — consults ${JSON.stringify(consulted)}`);
+                check(notices.some((s) => s.includes('auto-approved') && s.includes('AUTOAPPROVE')),
+                    `V6c: AUTOAPPROVE auto-approve notice rode — got ${JSON.stringify(notices)}`);
+                check(outcome.endedBy === 'answer', 'V6c: turn completed');
+            }
+
     // ---------- V7 — unknown verb: validator-class wire, loop CONTINUES ----------
     {
         const gate: ApprovalGate = {
