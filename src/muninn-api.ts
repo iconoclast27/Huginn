@@ -66,8 +66,8 @@ export interface ReindexResult {
 
 // Shapes authored from Muninn docs/decisions/adr-37.md (Accepted) — the contract of record.
 export interface ListNotesFilter {
-    folder?: string;    // vault-relative path prefix
-    filename?: string;  // basename substring
+    folder?: string;    // narrowing modifier only (mirror conform 2026-11-28 per Muninn docs/decisions/adr-01.md) — vault-relative path prefix
+    filename?: string;  // narrowing modifier only (adr-01 mirror conform) — basename substring
     tag?: string;       // exact vocabulary tag, no prefix match
     lexical?: string;   // body words → FTS5 MATCH, mode 'bm25' — mirror conform 2026-11-23 (T38-(c) convention): an exactly-2-character lexical selector delegates to the scan lane and answers mode: 'scan' (mode names the mechanism that answered, Muninn docs/decisions/adr-50.md; the pre-conform wording is this line's authoring time)
     scan?: string;      // body substring → LIKE, mode 'scan'
@@ -87,7 +87,7 @@ export interface ListNotesRow {
 export interface ListNotesResult {
     notes: ListNotesRow[];
     total?: number; // set size counted before limit/offset — absent for the semantic lane (ADR-48: per-lane, optional on the type; Muninn-side law docs/decisions/adr-48.md, mirror-noted per T38-(c))
-    mode: 'path' | 'tag' | 'bm25' | 'scan' | 'semantic';
+    mode: 'tag' | 'bm25' | 'scan' | 'semantic';   // conformed 2026-11-28 to the narrowed door per Muninn docs/decisions/adr-01.md (Accepted) — pointer only, the law lives there
 }
 
 export interface MuninnApi {

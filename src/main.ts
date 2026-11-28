@@ -100,11 +100,13 @@ export default class HuginnPlugin extends Plugin {
                     baseUrl: this.settings.ollamaUrl,
                     model: this.settings.ollamaChatModel,
                     timeoutMs: this.settings.chatTimeoutMs,
+                    traceVerbosity: this.settings.traceVerbosity,
                 });
                 this.chatClient = new OllamaChatClient({
                     baseUrl: this.settings.ollamaUrl,
                     model: this.settings.ollamaChatModel,
                     timeoutMs: this.settings.chatTimeoutMs,
+                    traceVerbosity: this.settings.traceVerbosity,
                 });
                 const memoryStorage = new ObsidianMemoryStorage(this.app.vault);
                 this.userMemory = new UserMemory(memoryStorage, this.settings.memory);
@@ -214,6 +216,7 @@ export default class HuginnPlugin extends Plugin {
             baseUrl: this.settings.ollamaUrl,
             model: this.settings.ollamaChatModel,
             timeoutMs: this.settings.chatTimeoutMs,
+            traceVerbosity: this.settings.traceVerbosity,
         });
         const getSettings = () => this.settings;
         const getMemory = () => ({
@@ -228,9 +231,11 @@ export default class HuginnPlugin extends Plugin {
                     baseUrl: this.settings.ollamaUrl,
                     model: this.settings.ollamaChatModel,
                     timeoutMs: this.settings.chatTimeoutMs,
+                    traceVerbosity: this.settings.traceVerbosity,
                 }),
                 approvalMode: this.settings.approvalMode,
                 turnOpBound: this.settings.turnOpBound,
+                traceVerbosity: this.settings.traceVerbosity,
                 gate: new ObsidianApprovalGate(this.app),
                 executors: createVerbExecutors(this.app, this.muninnApi),
                 readCurrent: createSurfaceRead(this.app).readCurrent,
@@ -349,6 +354,16 @@ class HuginnSettingTab extends PluginSettingTab {
                         this.plugin.settings.reportBackVerbosity = v;
                         await this.plugin.saveData(this.plugin.settings);
                     }
+                }));
+
+        new Setting(containerEl)
+            .setName('Verbose lane trace')
+            .setDesc('Discrete diagnostic checkpoint lines in the plugin console log — transport completions, dispatch, gate decisions, stream skip counts. Never a progress stream. Off by default.')
+            .addToggle((toggle) => toggle
+                .setValue(this.plugin.settings.traceVerbosity)
+                .onChange(async (value) => {
+                    this.plugin.settings.traceVerbosity = value;
+                    await this.plugin.saveData(this.plugin.settings);
                 }));
     }
 }

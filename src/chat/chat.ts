@@ -61,6 +61,8 @@ export interface ChatControllerOptions {
     approvalMode?: ApprovalMode;
     /** §6/R9: the loop's per-turn bound, settings home (DEFAULT_SETTINGS). */
     turnOpBound?: number;
+    /** ADR-02 (Muninn root): the verbose lane trace switch. */
+    traceVerbosity?: boolean;
     /** Optional user memory context so the chat model can recall user facts. */
     getUserMemoryContext?: (scope?: string) => Promise<string> | string;
     /** Optional chat-summary context so the model can recall earlier conversations.
@@ -134,6 +136,7 @@ export class ChatController {
             executors: this.opts.executors,
             policy: { mode: this.opts.approvalMode ?? 'ASK' } as ApprovalPolicy,
             turnOpBound: this.opts.turnOpBound ?? 12,
+            traceVerbosity: this.opts.traceVerbosity === true,
             systemPrompt,
             history,
             readCurrent: this.opts.readCurrent,

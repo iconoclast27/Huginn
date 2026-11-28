@@ -6,6 +6,8 @@
 // implement this interface. Fake clients make fixtures deterministic.
 // =============================================================================
 
+import { laneTrace } from '../trace.ts';
+
 export interface ChatMessage {
     role: 'system' | 'user' | 'assistant';
     content: string;
@@ -51,6 +53,7 @@ export interface OllamaChatOptions {
     model: string;
     systemPrompt?: string;
     timeoutMs?: number;
+    traceVerbosity?: boolean;
 }
 
 export class OllamaChatClient implements ChatLlmClient {
@@ -124,6 +127,7 @@ export class OllamaChatClient implements ChatLlmClient {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let content = '';
+        let skipped = 0;
         try {
             while (true) {
                 if (signal?.aborted) {
@@ -143,12 +147,15 @@ export class OllamaChatClient implements ChatLlmClient {
                         }
                         if (data.done) break;
                     } catch {
-                        // Ignore malformed streaming lines.
+                        skipped++; // Ignore malformed streaming lines (counted for the trace).
                     }
                 }
             }
         } finally {
             reader.releaseLock();
+        }
+        if (this.opts.traceVerbosity === true) {
+            laneTrace(`chat one-shot done content=${content.length}b skipped=${skipped}`);
         }
         return stripJsonFences(content.trim());
     }

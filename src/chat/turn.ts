@@ -30,6 +30,7 @@
 // manifest referent for the web class today — plumbing, not semantics).
 // =============================================================================
 
+import { laneTrace } from '../trace.ts';
 import { buildApprovalRequest, routeThroughGate } from '../harness/gate.ts';
 import { validateToolCall } from '../harness/validator.ts';
 import { MANIFEST } from '../manifest/manifest.ts';
@@ -84,6 +85,7 @@ export interface OllamaToolsOptions {
     baseUrl: string;
     model: string;
     timeoutMs?: number;
+    traceVerbosity?: boolean;
 }
 
 export class OllamaToolsClient implements TurnLlmClient {
@@ -109,7 +111,7 @@ export class OllamaToolsClient implements TurnLlmClient {
                 signal: controller.signal,
             });
             if (!res.ok) return null;
-            return await readAssistantStream(res, controller.signal);
+            return await readAssistantStream(res, controller.signal, this.opts.traceVerbosity === true);
         } catch (e) {
             console.log('DBG catch:', (e as Error).name, (e as Error).message, (e as Error).stack?.split('\n')[1] ?? '');
             if ((e as Error).name === 'AbortError') return null;
@@ -137,12 +139,13 @@ function toWire(m: TurnMessage): Record<string, unknown> {
     return { role: m.role, content: m.content };
 }
 
-async function readAssistantStream(res: Response, signal?: AbortSignalLike): Promise<AssistantTurn | null> {
+async function readAssistantStream(res: Response, signal?: AbortSignalLike, traceOn: boolean = false): Promise<AssistantTurn | null> {
     if (!res.body) return null;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
     let content = '';
+    let skipped = 0;
     // OpenAI-chat streaming tool_calls: fragments keyed by index; id and name
     // ride the first fragment, arguments arrive in pieces (f45 V1/V2 police
     // the accumulation). index-less name fragments open a new call; index-less
@@ -170,7 +173,8 @@ async function readAssistantStream(res: Response, signal?: AbortSignalLike): Pro
                 try {
                     data = JSON.parse(trimmed) as { message?: Record<string, unknown>; done?: boolean };
                 } catch {
-                    continue; // malformed stream line — committed tolerance, client.ts:146
+                    skipped++; // malformed stream line — committed tolerance, client.ts:146
+                    continue;
                 }
                 const message = data.message;
                 if (typeof message?.content === 'string') content += message.content;
@@ -204,6 +208,9 @@ async function readAssistantStream(res: Response, signal?: AbortSignalLike): Pro
         .map((k) => acc.get(k) as { id: string | null; name: string; arguments: string })
         .filter((a) => a.name !== '')
         .map((a) => ({ id: a.id, name: a.name, argumentsJson: a.arguments }));
+    if (traceOn) {
+        laneTrace(`llm done content=${content.length}b skipped=${skipped} toolCalls=${toolCalls.length}`);
+    }
     return { content: content.length > 0 ? content : null, toolCalls };
 }
 
@@ -227,6 +234,7 @@ export interface TurnOptions {
     webToolClass?: (name: string) => boolean;
     /** Auto-decision notices surface here (ADR 01 "notice … should say so"). */
     onNotice?: (text: string) => void;
+    traceVerbosity?: boolean;
     signal?: AbortSignalLike;
 }
 
@@ -254,15 +262,24 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
     if (opts.history) messages.push(...opts.history);
     messages.push({ role: 'user', content: userText });
     let webReadingExecuted = false;
+    const traceOn = opts.traceVerbosity === true;
+    if (traceOn) {
+        laneTrace(`turn start bound=${opts.turnOpBound} system=${systemText.length}b ` +
+            `history=${opts.history === undefined ? 0 : opts.history.length} user=${userText.length}b`);
+    }
 
     for (let round = 1; round <= opts.turnOpBound; round++) {
         outcome.rounds = round;
-        if (opts.signal?.aborted) { outcome.endedBy = 'abort'; return outcome; }
+        if (opts.signal?.aborted) { if (traceOn) { laneTrace(`end=abort r=${round}`); } outcome.endedBy = 'abort'; return outcome; }
         const turn = await opts.transport.chatTurn(messages, MANIFEST, opts.signal);
+        if (traceOn) {
+            laneTrace(`r=${round} llm=${turn === null ? 'null (transport)' : `${turn.toolCalls.length} tool calls`}`);
+        }
         if (turn === null) { outcome.endedBy = 'abort'; return outcome; }
         // §7 law: a message with no tool_calls IS the turn's answer (OQ-B: no
         // nudge policy — tool-less answers are sometimes correct).
         if (turn.toolCalls.length === 0) {
+            if (traceOn) { laneTrace(`end=answer r=${round}`); }
             outcome.answer = turn.content;
             outcome.endedBy = 'answer';
             return outcome;
@@ -280,12 +297,14 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                 // Design :43 — malformed payload class: machine-readable role:"tool"
                 // content, is_error; self-correction is the model's (round budget law).
                 messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(`malformed arguments (not valid JSON) — the call from '${call.name}' was rejected before execution; nothing was applied. Re-send with well-formed arguments or answer directly.`, call.name, call.id) });
+                if (traceOn) { laneTrace(`reject=${call.name} malformed args=${call.argumentsJson.length}b`); }
                 outcome.calls.push({ name: call.name, gated: false, decision: 'malformed-args', toolCallId: call.id });
                 continue;
             }
             const verdict: ToolCallVerdict = validateToolCall(call.name, args);
             if (!verdict.ok) {
                 messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(verdict.toolError?.content ?? 'call rejected by the validator', call.name, call.id) });
+                if (traceOn) { laneTrace(`reject=${call.name} validator: ${(verdict.toolError?.content ?? 'call rejected by the validator').slice(0, 120)}`); }
                 outcome.calls.push({ name: call.name, gated: false, decision: 'rejected-validator', toolCallId: call.id });
                 continue;
             }
@@ -302,8 +321,10 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                     : call.name === 'vault__append' ? `${oldContent ?? ''}${String(verdict.resolved.content)}`
                     : String(verdict.resolved.content);
                 const go: GateOutcome = await routeThroughGate(opts.gate, call.name, buildApprovalRequest(call.name, verdict.resolved, oldContent, previewNew), opts.signal, { mode: opts.policy.mode, externalReadingThisTurn: webReadingExecuted });
+                if (traceOn) { laneTrace(`gate=${call.name} mode=${opts.policy.mode} web=${webReadingExecuted} decision=${go.decision}`); }
                 if (go.decision === 'stopped') {
                     // §6 parity (f44 authority): an interrupt is not a decision.
+                    if (traceOn) { laneTrace('end=stop (user interrupt)'); }
                     outcome.calls.push({ name: call.name, gated, decision: 'stopped', toolCallId: call.id });
                     outcome.endedBy = 'stop';
                     return outcome;
@@ -330,10 +351,12 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                 // door territory, R8 gated). Validator-class channel keeps the turn
                 // alive; nothing half-executed.
                 messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(`no executor wired for '${call.name}' at this anatomy — nothing was applied.`, call.name, call.id) });
+                if (traceOn) { laneTrace(`no-executor=${call.name}`); }
                 outcome.calls.push({ name: call.name, gated, decision: 'no-executor', toolCallId: call.id });
                 continue;
             }
             const res = await executor(verdict.resolved);
+            if (traceOn) { laneTrace(`applied=${call.name} gated=${gated} bytes=${res.content.length} err=${res.isError === true}`); }
             messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: res.isError === true ? true : undefined, content: wrapToolData(res.content, call.name, call.id) });
             outcome.calls.push({ name: call.name, gated, decision: 'applied', toolCallId: call.id });
             if (opts.webToolClass && opts.webToolClass(call.name)) webReadingExecuted = true;
@@ -341,6 +364,7 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
     }
     // §7 law half: the client counts rounds and caps the loop (H-f36: bound
     // rides the settings home; f45 V3 pins DEFAULT_SETTINGS.turnOpBound 12).
+    if (traceOn) { laneTrace('end=cap'); }
     outcome.notices.push(`round cap reached (bound ${opts.turnOpBound}) — the turn stopped calling tools at the client's round budget.`);
     opts.onNotice?.(outcome.notices[outcome.notices.length - 1]);
     return outcome;
