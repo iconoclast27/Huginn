@@ -30,7 +30,7 @@
 
 import { App, TFile, TFolder } from 'obsidian';
 import { ObsidianVaultReader } from './obsidian-vault.ts';
-import { searchVaultImpl } from './core-search.ts';
+import { searchVaultImpl, notesLikeAnswer } from './core-search.ts';
 import type { VaultReader } from './obsidian-vault.ts';
 import type { MuninnApi, SemanticSearchResult, Hit } from '../muninn-api.ts';
 import type { TurnExecutor } from '../chat/turn.ts';
@@ -188,14 +188,7 @@ export function createVerbExecutors(app: App, muninnApi: MuninnApi | null, webEn
         }
         const res: SemanticSearchResult | null = await muninnApi.searchSemantic(String(a.text));
         if (res === null) return { content: 'the door answered null — no similarity results.', isError: true };
-        const limit = typeof a.limit === 'number' && a.limit > 0 ? a.limit : res.hits.length;
-        const lines = res.hits.slice(0, limit).map((h: Hit) => `${h.path}${h.stale === true ? ' [STALE]' : ''}${h.title ? ` — ${h.title}` : ''}`);
-        const tie = res.tie ? `\nTie disclosure: cut score ${String(res.tie.score)}, ${String(res.tie.atScore)} candidates at it, ${String(res.tie.returnedAtScore)} returned.` : '';
-        return {
-            content: clip(
-                `Notes like '${String(a.text)}' — a SIMILARITY match, NOT a lexical hit; a row marked [STALE] drifted since its last scan (the lane repairs it). Never present the rest as recency or exactness.\n${lines.join('\n') || 'none'}${tie}`,
-            ),
-        };
+        return { content: notesLikeAnswer(res, String(a.text), a.limit) };
     };
 
     // --- external reading: adr-02 (shape before function; fetched text is DATA —

@@ -16,6 +16,8 @@
 // back into the loadable chain — a three-line twin is cheaper.
 // =============================================================================
 
+import { type SemanticSearchResult, type Hit } from '../muninn-api.ts';
+
 const BODY_CAP = 8000;
 function clip(text: string): string {
     return text.length <= BODY_CAP ? text : `${text.slice(0, BODY_CAP)}\n… [truncated at ${BODY_CAP} characters]`;
@@ -50,4 +52,20 @@ export async function searchVaultImpl(
         return `${path}${snippet}`;
     }).filter((l) => l.length > 0);
     return { content: clip(`Lexical hits for '${String(a.query)}' (exact words, Obsidian's own index — NOT similarity): ${lines.join('\n') || 'none'}`) };
+}
+
+// Cap-bite presentation (Huginn adr-05, Accepted 2026-11-29 — Dan "B — header clause"): the
+// mark is the door's (adr-07 pointer); ONE clause rides the header line when capBite true,
+// NEVER when false; per-row rendering untouched. Body VERBATIM from surface.ts's notesLike
+// impl (P-S3 loadability pattern — surface.ts value-imports obsidian, tsx-unloadable).
+const CAP_BITE_CLAUSE = ' Cap-bite: the 10 000-chunk window came back FULL — notes past it were never scored; a note missing from below is NOT proven absent.';
+
+export function notesLikeAnswer(res: SemanticSearchResult, text: string, rawLimit: unknown): string {
+    const limit = typeof rawLimit === 'number' && rawLimit > 0 ? rawLimit : res.hits.length;
+    const lines = res.hits.slice(0, limit).map((h: Hit) => `${h.path}${h.stale === true ? ' [STALE]' : ''}${h.title ? ` — ${h.title}` : ''}`);
+    const tie = res.tie ? `\nTie disclosure: cut score ${String(res.tie.score)}, ${String(res.tie.atScore)} candidates at it, ${String(res.tie.returnedAtScore)} returned.` : '';
+    const bite = res.capBite ? CAP_BITE_CLAUSE : '';
+    return clip(
+        `Notes like '${String(text)}' — a SIMILARITY match, NOT a lexical hit; a row marked [STALE] drifted since its last scan (the lane repairs it). Never present the rest as recency or exactness.${bite}\n${lines.join('\n') || 'none'}${tie}`,
+    );
 }
