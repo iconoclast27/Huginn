@@ -45,3 +45,12 @@ or a dated addendum here, never an edit.
   rounds — the cheapest face that survives every tier.
 - Ollama anatomy has no `tool_choice` (`docs/research/ollama-tool-calling.md` §1) — forcing a
   call at the API was never a lever; the client-side levers were nudge, disclosure, or refusal.
+
+## Dated addendum 2026-11-29 — WORDING ACT (ruling act, Dan, verbatim): "No tools were called, answer produced by model"
+
+The wording face (§4, executor's draft then open) is RULED: `TOOL_SKIP_DISCLOSURE` re-worded to that
+string VERBATIM — the string is Dan's own message text, no punctuation added by the executor.
+Mechanism untouched (law 1–3 stand); the notice channel and the H-f45 V9a/b/c anchors ride by the
+IMPORTED IDENTIVITY (f45 imports the constant — zero fixture edit needed, adjudicated measured).
+Carrier leg P-W1 (`…2026-11-29T2011Z.md`, live). The string, not the ADR prose, is the authority for
+what surfaces at the chat.
