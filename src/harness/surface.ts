@@ -30,6 +30,7 @@
 
 import { App, TFile, TFolder } from 'obsidian';
 import { ObsidianVaultReader } from './obsidian-vault.ts';
+import { searchVaultImpl } from './core-search.ts';
 import type { VaultReader } from './obsidian-vault.ts';
 import type { MuninnApi, SemanticSearchResult, Hit } from '../muninn-api.ts';
 import type { TurnExecutor } from '../chat/turn.ts';
@@ -147,30 +148,9 @@ export function createVerbExecutors(app: App, muninnApi: MuninnApi | null, webEn
     };
 
     // --- lexical retrieval: core's search, NOT officially typed (docket row
-    //     "search.query runtime verify" stays OPEN; shape-tolerant, honest) ---
-    impls['vault__searchVault'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
-        const search = (app as unknown as { search?: { query?: (query: string, searchType: number, ctx: unknown) => unknown } }).search;
-        if (!search || !search.query) {
-            return { content: 'lexical search is not reachable in this Obsidian build (search.query absent) — say so honestly; do not invent results.', isError: true };
-        }
-        // SearchType.ALL_FILES === 0 (core's untyped runtime shape), current
-        // note = -1; the docket row keeps this runtime-verified, not ruled.
-        const res = search.query(String(a.query), 0, app.vault.getFolderByPath(''));
-        const results = (res && typeof res === 'object' && Array.isArray((res as Record<string, unknown>).results)
-            ? (res as Record<string, unknown>).results as unknown[]
-            : []);
-        const lines = results.map((r) => {
-            const o = (r && typeof r === 'object' ? r : null) as Record<string, unknown> | null;
-            const path = o && typeof o.path === 'string' ? String(o.path)
-                : o && typeof o.filename === 'string' ? String(o.filename) : '';
-            const matches = o && Array.isArray(o.matches) ? o.matches as unknown[] : [];
-            const snippet = matches.length > 0 && typeof matches[0] === 'object'
-                && typeof ((matches[0] as Record<string, unknown>).strMatch) === 'string'
-                ? ` — ${(matches[0] as Record<string, unknown>).strMatch}` : '';
-            return `${path}${snippet}`;
-        }).filter((l) => l.length > 0);
-        return { content: clip(`Lexical hits for '${String(a.query)}' (exact words, Obsidian's own index — NOT similarity): ${lines.join('\n') || 'none'}`) };
-    };
+    //     "search.query runtime verify" — verified at H-f47 riding the node-safe
+    //     logic home src/harness/core-search.ts; shape-tolerant, honest) ---
+    impls['vault__searchVault'] = (a: Record<string, unknown>) => searchVaultImpl(a, app);
 
     // --- palette commands (core-typings; runtime feature-detected) ---
     impls['command__list'] = async (_a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {

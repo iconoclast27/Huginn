@@ -35,6 +35,12 @@ export interface TieDisclosure {
 export interface SemanticSearchResult {
     hits: Hit[];
     tie: TieDisclosure | null;
+    // mirror conform 2026-11-29 (Muninn adr-07, Dan "1. B"): cap-bite disclosure —
+    // true exactly when the door's cap select came back FULL (rows past the
+    // deterministic (path, ord) 10 000 window never scored; a mark of a POSSIBLE
+    // bite, exact counts, no beyond-window claim). The field is the door's;
+    // rendering it is NOT ruled here — pointer, law lives Muninn root.
+    capBite: boolean;
 }
 
 export interface ChunkRef {
@@ -83,6 +89,10 @@ export interface ListNotesRow {
     header: string;
     mtime: number;
     tags: string[];
+    // conform 2026-11-29 (Muninn adr-04, Dan "Face 1, flag it."): answer-time drift
+    // flag over the same watermark compare — null when the live half is absent.
+    // Pointer-only: the law and the compare live in Muninn root docs/decisions/adr-04.md.
+    stale: boolean | null;
 }
 
 export interface ListNotesResult {

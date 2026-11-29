@@ -98,7 +98,7 @@
 //       f20 fake-app.ts duck-typing precedent).
 // =============================================================================
 
-import { runTurn, wrapToolData, OllamaToolsClient } from '../chat/turn.ts';
+import { runTurn, wrapToolData, OllamaToolsClient, TOOL_SKIP_DISCLOSURE } from '../chat/turn.ts';
 import { validateToolCall } from '../harness/validator.ts';
 import { MANIFEST } from '../manifest/manifest.ts';
 import { DEFAULT_SETTINGS } from '../settings.ts';
@@ -545,6 +545,55 @@ async function main(): Promise<void> {
             `V8: manifest mutation:false verb never gated (f44 V6 router half), honest no-executor fallback (recipe-leg territory, disclosed) — got ${JSON.stringify(outcome.calls.map((c) => `${c.name}/${c.gated}/${c.decision}`))}`);
         check(outcome.endedBy === 'answer', 'V8: machine-readable fallback keeps the turn alive (validator-class channel)');
     }
+
+        // ---------- V9 — S5/R1 tool-skip disclosure (adr-04: detect-and-disclose) ----------
+        {
+            const gateV9: ApprovalGate = {
+                approve: async (_r: ApprovalRequest, _s?: AbortSignalLike): Promise<ApprovalResult | null> => ({ approved: true }),
+            };
+            const readExec: Record<string, (a: Record<string, unknown>) => Promise<{ content: string }>> = {
+                'vault__readNote': async (a: Record<string, unknown>): Promise<{ content: string }> => ({ content: `read: ${String(a.path)}` }),
+            };
+            const clientV9 = new OllamaToolsClient({ baseUrl: 'http://canned.invalid:11434', model: 'canned-4b', timeoutMs: 90000 });
+            const seenV9: Array<string> = [];
+
+            // V9a — zero-call answer, tools offered: §7 law UNCHANGED (no nudge, D-11) +
+            // disclosure notice rides once, verbatim from the constant home, both channels.
+            queueScript(assistantChunks([], 'The capital of France is Paris.'));
+            const outcomeV9a = await runTurn('What is the capital of France?', {
+                transport: clientV9, gate: gateV9, executors: readExec,
+                policy: { mode: 'ASK' as ApprovalMode }, turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+                onNotice: (t: string): void => { seenV9.push(t); },
+            });
+            check(outcomeV9a.endedBy === 'answer' && outcomeV9a.answer === 'The capital of France is Paris.'
+                && outcomeV9a.calls.length === 0 && outcomeV9a.rounds === 1,
+                `V9a: zero-call answer still rides the §7 law unchanged (no nudge — D-11) — endedBy ${outcomeV9a.endedBy} rounds ${outcomeV9a.rounds}`);
+            check(outcomeV9a.notices.length === 1 && outcomeV9a.notices[0] === TOOL_SKIP_DISCLOSURE
+                && seenV9.length === 1 && seenV9[0] === TOOL_SKIP_DISCLOSURE,
+                `V9a: disclosure notice rides once via notices + onNotice, verbatim — got ${JSON.stringify([outcomeV9a.notices, seenV9])}`);
+
+            // V9b — counterface: call-backed answer gets NO disclosure.
+            queueScript(assistantChunks([{ id: 'call-9', name: 'vault__readNote', args: { path: 'notes/zz.md' } }], null));
+            queueScript(assistantChunks([], 'Answered from a call.'));
+            const outcomeV9b = await runTurn('Read zz then answer.', {
+                transport: clientV9, gate: gateV9, executors: readExec,
+                policy: { mode: 'ASK' as ApprovalMode }, turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+            });
+            check(outcomeV9b.notices.length === 0,
+                `V9b: call-backed answer (ASK approved) rides NO disclosure — got ${JSON.stringify(outcomeV9b.notices)}`);
+
+            // V9c — counterface: no executors offered → nothing to disclose about.
+            queueScript(assistantChunks([], 'Just conversation.'));
+            const outcomeV9c = await runTurn('Hello there.', {
+                transport: clientV9, gate: gateV9, executors: {},
+                policy: { mode: 'ASK' as ApprovalMode }, turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+            });
+            check(outcomeV9c.notices.length === 0 && outcomeV9c.answer === 'Just conversation.',
+                `V9c: no-executors turn gets NO disclosure (nothing offered) — got ${JSON.stringify(outcomeV9c.notices)}`);
+        }
 
     (globalThis as Record<string, unknown>).fetch = realFetch;
 
