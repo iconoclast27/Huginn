@@ -73,6 +73,12 @@
 //       whole request); non-ok HTTP rides null + ONE logged status+body
 //       line (the committed client.ts:90-99 discipline — without it the 400
 //       is invisible outside DevTools).
+//   V11 Response-side NATIVE whole-chunk shape (measured 2026-11-30, server
+//       0.40.18, direct stream receipt): tool_calls arrives in ONE chunk, no
+//       index, a real model id, arguments ALREADY AN OBJECT — the call must
+//       EXECUTE with those args (the string-only accumulator dropped object
+//       args → 0b → the live testing report's malformed-args→round-cap face);
+//       the model's id round-trips; the assistant echo rides the object.
 //
 // CHOICES (disclosed, executor's unless canon fixes them):
 //   - f45 continues the record chain (f42 manifest, f43 validator, f44 gate).
@@ -697,6 +703,45 @@ async function main(): Promise<void> {
                 `V10c: non-ok transport → null → nothing executed, honest endedBy — got ${JSON.stringify([outcomeV10c.endedBy, outcomeV10c.rounds])}`);
             check(warnLinesV10c.length === 1 && warnLinesV10c[0].includes('[Huginn] Ollama chat HTTP 400') && warnLinesV10c[0].includes('Value looks like object'),
                 `V10c: the HTTP status + body excerpt are LOGGED (committed client.ts:90-99 discipline) — got ${JSON.stringify(warnLinesV10c)}`);
+
+            // V11 — the NATIVE whole-chunk shape (measured 2026-11-30, server 0.40.18, research
+            // §1 + direct stream receipt: tool_calls rides ONE chunk, NO index, a real model id,
+            // arguments ALREADY AN OBJECT — not OpenAI string fragments). The old string-only
+            // accumulator dropped object args → argumentsJson '' (0b) → EVERY call rejected
+            // malformed-args → 12 rounds to the cap (the live testing report's face). The call
+            // EXECUTES with the object's args; the model's id round-trips; the echo rides the object.
+            const wireBeforeV11 = wire.length;
+            queueScript([
+                JSON.stringify({ message: { role: 'assistant', tool_calls: [{ id: 'v11-call-1', type: 'function', function: { name: 'vault__readNote', arguments: { path: 'notes/omega.md' } } }] } }) + '\n',
+                JSON.stringify({ message: { role: 'assistant' }, done: true }) + '\n',
+            ]);
+            queueScript(assistantChunks([], 'Native shape read.'));
+            const outcomeV11 = await runTurn('Read omega natively.', {
+                transport: clientV10, gate: gateV10, executors: execV10,
+                policy: { mode: 'ASK' as ApprovalMode },
+                turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+                readCurrent: (path: string): Promise<string | null> => Promise.resolve<string | null>(filesV10.get(path) ?? null),
+            });
+            check(outcomeV11.endedBy === 'answer' && outcomeV11.answer === 'Native shape read.'
+                && outcomeV11.calls.some((c) => c.name === 'vault__readNote' && c.decision === 'applied'),
+                `V11: the native whole-object call EXECUTES (no object-arg drop, no malformed-args dead-loop) — endedBy ${outcomeV11.endedBy}, calls ${JSON.stringify(outcomeV11.calls.map((c) => [c.name, c.decision]))}`);
+            const echoV11: Array<unknown> = [];
+            const idsV11: Array<unknown> = [];
+            for (let i = wireBeforeV11; i < wire.length; i++) {
+                for (const m of wire[i].messages) {
+                    const mm = m as Record<string, unknown>;
+                    if (mm.role === 'assistant' && Array.isArray(mm.tool_calls)) {
+                        for (const tc of mm.tool_calls) echoV11.push((tc as { function: { arguments: unknown } }).function.arguments);
+                    }
+                    if (mm.role === 'tool') idsV11.push(mm.tool_call_id);
+                }
+            }
+            check(echoV11.length === 1 && typeof echoV11[0] === 'object' && echoV11[0] !== null && !Array.isArray(echoV11[0])
+                && JSON.stringify(echoV11[0]) === JSON.stringify({ path: 'notes/omega.md' }),
+                `V11: the native call's echo rides the request wire as the arguments OBJECT — got ${JSON.stringify(echoV11)}`);
+            check(idsV11.length === 1 && idsV11[0] === 'v11-call-1',
+                `V11: the native chunk's REAL model id round-trips on the tool result — got ${JSON.stringify(idsV11)}`);
         }
 
     (globalThis as Record<string, unknown>).fetch = realFetch;

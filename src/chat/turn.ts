@@ -207,7 +207,15 @@ async function readAssistantStream(res: Response, signal?: AbortSignalLike, trac
     // ride the first fragment, arguments arrive in pieces (f45 V1/V2 police
     // the accumulation). index-less name fragments open a new call; index-less
     // non-name fragments continue the last one.
-    const acc = new Map<number, { id: string | null; name: string; arguments: string }>();
+    // NATIVE shape (measured 2026-11-30, server 0.40.18, research ollama-tool-calling
+    // §1): the tool call rides ONE whole chunk, no index, with a real id and
+    // arguments as a parsed OBJECT — not OpenAI string fragments. The old
+    // string-only accumulator dropped object args → argumentsJson '' (0b) →
+    // every call rejected malformed-args → 12 rounds to the cap (the live
+    // testing report's face). Both shapes ride: fragments accumulate, a whole
+    // object is kept in argsObj and wins at the seam (the request-wire echo
+    // law, wireArguments: arguments ride as objects).
+    const acc = new Map<number, { id: string | null; name: string; arguments: string; argsObj: Record<string, unknown> | null }>();
     const order: number[] = [];
     let positional = 0;
     const abort = (): boolean => {
@@ -244,10 +252,13 @@ async function readAssistantStream(res: Response, signal?: AbortSignalLike, trac
                         else if (fn && typeof fn.name === 'string' && fn.name !== '') { key = positional++; }
                         else if (order.length > 0) { key = order[order.length - 1]; }
                         else { key = positional++; }
-                        const slot = acc.get(key) ?? { id: null, name: '', arguments: '' };
+                        const slot = acc.get(key) ?? { id: null, name: '', arguments: '', argsObj: null };
                         if (typeof tc.id === 'string' && tc.id !== '') slot.id = tc.id;
                         if (fn && typeof fn.name === 'string') slot.name += String(fn.name);
                         if (fn && typeof fn.arguments === 'string') slot.arguments += String(fn.arguments);
+                        else if (fn && fn.arguments !== null && typeof fn.arguments === 'object' && !Array.isArray(fn.arguments)) {
+                            slot.argsObj = fn.arguments as Record<string, unknown>;
+                        }
                         if (!acc.has(key)) { acc.set(key, slot); order.push(key); }
                     }
                 }
@@ -262,9 +273,24 @@ async function readAssistantStream(res: Response, signal?: AbortSignalLike, trac
     }
     if (abort()) return null;
     const toolCalls = order
-        .map((k) => acc.get(k) as { id: string | null; name: string; arguments: string })
+        .map((k) => acc.get(k) as { id: string | null; name: string; arguments: string; argsObj: Record<string, unknown> | null })
         .filter((a) => a.name !== '')
-        .map((a) => ({ id: a.id, name: a.name, argumentsJson: a.arguments }));
+        .map((a) => {
+            // object-wins seam: a whole object from the native shape is the
+            // call's truth; string fragments (compat shape) ride when absent;
+            // both ⇒ the object overlays the parsed fragments.
+            if (a.argsObj === null) return { id: a.id, name: a.name, argumentsJson: a.arguments };
+            let merged: Record<string, unknown> = { ...a.argsObj };
+            if (a.arguments !== '') {
+                try {
+                    const frag = JSON.parse(a.arguments);
+                    if (frag !== null && typeof frag === 'object' && !Array.isArray(frag)) {
+                        merged = { ...(frag as Record<string, unknown>), ...a.argsObj };
+                    }
+                } catch { /* partial fragments — the whole object covers the call */ }
+            }
+            return { id: a.id, name: a.name, argumentsJson: JSON.stringify(merged) };
+        });
     if (traceOn) {
         laneTrace(`llm done content=${content.length}b skipped=${skipped} toolCalls=${toolCalls.length}`);
     }
