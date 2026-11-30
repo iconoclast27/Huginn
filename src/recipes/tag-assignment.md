@@ -24,8 +24,9 @@ current tags with vault__tags on the same path — never re-propose a tag the
 note already has.
 
 To check whether a candidate tag already exists in the vault, use the lexical
-family: vault__searchVault with an Obsidian query like tag:candidate — exact
-and cheap through Obsidian's own index. Never confuse the families: a tag
+family: vault__searchVault with the bare candidate word — exact
+and cheap through Obsidian's own folder tree (a literal scan: it reads words, never
+query operators like tag:). Never confuse the families: a tag
 question is a vocabulary question, not a meaning question — do not route it
 through muninn__notesLike, whose results are a similarity match, not a
 lexical hit.

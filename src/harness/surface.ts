@@ -13,11 +13,17 @@
 //
 // Disclosed at the leg (2026-11-27, client-wiring seam):
 //  - Only the OFFICIAL typings are installed (`obsidian` latest, official
-//    obsidian.d.ts — measured). Design §4's core-typings rows (palette
-//    commands, `search.query`) are runtime-reached through feature-detected
-//    casts, honest tool-errors when absent. Docket row "search.query runtime
-//    verify" stays OPEN: the lexical shape here is shape-tolerant, verified
-//    only at the merged smoke, NOT ruled.
+//    obsidian.d.ts — measured). Design §4's core-typings rows (the palette
+//    commands) are runtime-reached through feature-detected casts with honest
+//    tool-errors when absent.
+//  - Amendment 2026-11-30 (docket R5's dated closure + Dan's word "post-restart,
+//    Huginn should be looking to Obsidian search for simple search and list"):
+//    the UNTYPED `search.query` cast above is MEASURED DEAD — the installed core
+//    bundle never assigns `app.search` — so the lexical family no longer rides a
+//    feature-detected cast: `searchVaultImpl` reads core's OWN folder objects +
+//    the official `Vault.cachedRead` (body in core-search.ts, this file delegates)
+//    and the verb flags official at f42 V8. The old docket question ("does the
+//    untyped seam exist?") is closed: it does not, in this build.
 //  - Vault enumeration: ONLY through Obsidian's own folder objects in-process
 //    (getFolderByPath + TFolder.children — official, obsidian.d.ts:9959);
 //    app.vault.getMarkdownFiles() never appears (no second source of truth).
@@ -64,10 +70,16 @@ export interface SurfaceRead {
  * readable tool error on the wire (Design :43, no exceptions).
  *
  * @param app The Obsidian app (structure/paths/palette authority).
- * @param muninnApi The live door object from Muninn's getMuninnApi(), or null
- *   when the door is absent (version skew): the verb then answers honestly.
+ * @param getMuninnApi The door, read LIVE (a getter, never a captured value).
+ *   Measured defect 2026-11-30 (H1 smoke, Muninn/docs/testing report.md:16 and
+ *   :35 — bytes=128 = the absent-branch string below, exact): this surface is built
+ *   at registerView time (main.ts:85), BEFORE onLayoutReady's awaitMuninnReady
+ *   assigns the door (main.ts:98) — a value captured here is permanently the
+ *   null the field starts at, so `muninn__notesLike` answered "door absent" in
+ *   a vault where Muninn was loaded and ready. The ride therefore re-reads the
+ *   accessor at every call; null still answers honestly (absent/skew).
  */
-export function createVerbExecutors(app: App, muninnApi: MuninnApi | null, webEnabled: boolean): Record<string, TurnExecutor> {
+export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | null, webEnabled: boolean): Record<string, TurnExecutor> {
     const reader: VaultReader = new ObsidianVaultReader(app);
 
     const guard = (name: string, body: () => Promise<{ content: string; isError?: boolean }>): Promise<{ content: string; isError?: boolean }> => {
@@ -89,9 +101,22 @@ export function createVerbExecutors(app: App, muninnApi: MuninnApi | null, webEn
 
     // --- structure reads (verb-surface §1/§2) ---
     impls['vault__listFolder'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
-        const folder = app.vault.getFolderByPath(String(a.path));
+        const wanted = String(a.path);
+        const folder = app.vault.getFolderByPath(wanted);
         if (!folder || !(folder instanceof TFolder)) {
-            return { content: `no folder '${String(a.path)}' in the vault — Obsidian says it does not exist.`, isError: true };
+            // Executor conform (disclosed 2026-11-30): a guessed name is a DEAD END unless the
+            // model can see what Obsidian actually has. The vault root's own children — same
+            // core machinery, same family, nothing invented — ride the honest reject so the
+            // next call is an addressed one. (The H1 smoke's three misses, report.md:19/22/25.)
+            const rootKids = app.vault.getFolderByPath('/')?.children ?? [];
+            const rootNames = rootKids
+                .filter((c) => c instanceof TFolder)
+                .map((c) => c.path)
+                .slice(0, FOLDER_LIST_CAP);
+            const at = rootNames.length > 0
+                ? ` Obsidian's top-level folders: ${rootNames.join(', ')}.`
+                : ' Obsidian reports no top-level folders.';
+            return { content: `no folder '${wanted}' in the vault — Obsidian says it does not exist.${at}`, isError: true };
         }
         const kids = folder.children.slice(0, FOLDER_LIST_CAP);
         const lines = kids.map((c) => `${c instanceof TFolder ? 'folder' : 'file'}\t${c.path}`);
@@ -147,9 +172,10 @@ export function createVerbExecutors(app: App, muninnApi: MuninnApi | null, webEn
         return { content: clip(`Headings of '${String(a.path)}' (Obsidian's own metadata cache): ${heads.join('\n') || 'none'}`) };
     };
 
-    // --- lexical retrieval: core's search, NOT officially typed (docket row
-    //     "search.query runtime verify" — verified at H-f47 riding the node-safe
-    //     logic home src/harness/core-search.ts; shape-tolerant, honest) ---
+    // --- lexical retrieval: Obsidian's OWN file machinery (re-anchored 2026-11-30
+    //     — the core-UNTYPED seam named by docket R5 is measured dead: the
+    //     installed bundle never assigns `app.search`; H-f47 was re-anchored at
+    //     the new seam. Official accessors only, body in core-search.ts) ---
     impls['vault__searchVault'] = (a: Record<string, unknown>) => searchVaultImpl(a, app);
 
     // --- palette commands (core-typings; runtime feature-detected) ---
@@ -183,6 +209,7 @@ export function createVerbExecutors(app: App, muninnApi: MuninnApi | null, webEn
 
     // --- the door family (the ONLY family with no native verb — D-2) ---
     impls['muninn__notesLike'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const muninnApi = getMuninnApi();
         if (!muninnApi) {
             return { content: 'the Muninn door is absent (Plugin 1 not loaded or version skew) — no similarity results. Say so; do not substitute lexical hits.', isError: true };
         }

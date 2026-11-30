@@ -27,12 +27,14 @@
 //       §3.2): the two retrieval families name each other — searchVault's
 //       description reaches the notesLike class and vice versa.
 //   V8  Surface flags are machine-readable receipts for the mapping
-//       (obsidian-verb-surface.md §3): exactly one core-untyped verb,
-//       and it is vault__searchVault (the R5 finding — runtime
-//       verification is owed at first green, at the client leg); the
-//       command verbs flag core-typings (community core typings — Dan's
-//       measured act, D-9); muninn__notesLike flags door; the rest
-//       flag official (obsidian.d.ts).
+//       (obsidian-verb-surface.md §3): NO verb flags core-untyped — the R5
+//       seam is MEASURED DEAD 2026-11-30 (`/usr/lib/obsidian/obsidian.asar`,
+//       obsidian 1.15.1, never assigns `app.search`; Muninn/docs/Tracked
+//       Issues.md R5's dated closure), so vault__searchVault re-anchors to
+//       OFFICIAL core accessors (getFolderByPath + Vault.cachedRead) and
+//       flags official; the command verbs flag core-typings (community core
+//       typings — Dan's measured act, D-9); muninn__notesLike flags door;
+//       the web family flags web.
 //   V9  No Huginn-owned verb claims the semantic family — no non-muninn
 //       name matching /like|semantic|embed|neighbor/; no muninn__ verb
 //       for paths, tags, or lexical search (the manifest must NOT
@@ -135,8 +137,8 @@ function main(): void {
 
     // V8 (surface flags as receipts)
     const surfaceOf = (n: string) => MANIFEST.find((v) => v.name === n)?.surface;
-    check('V8 searchVault is the only core-untyped verb',
-        names.filter((n) => surfaceOf(n) === 'core-untyped').join('|') === 'vault__searchVault');
+    check('V8 no verb flags core-untyped (R5 seam measured DEAD 2026-11-30: obsidian.asar 1.15.1 never assigns app.search — the lexical verb re-anchors to official core accessors, obsidian.d.ts)',
+        names.filter((n) => surfaceOf(n) === 'core-untyped').length === 0);
     check('V8 command verbs flag core-typings',
         surfaceOf('command__execute') === 'core-typings' && surfaceOf('command__list') === 'core-typings');
     check('V8 notesLike flags door', surfaceOf('muninn__notesLike') === 'door');

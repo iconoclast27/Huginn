@@ -53,7 +53,8 @@ export interface ChatControllerOptions {
     turnClient?: TurnLlmClient;
     /** The human gate (main.ts: the Obsidian approval modal). */
     gate?: ApprovalGate;
-    /** The verb surface (main.ts: createVerbExecutors(app, muninnApi)). */
+    /** The verb surface (main.ts: createVerbExecutors(app, getMuninnApi) —
+     *  the door rides LIVE as a getter, never a captured value). */
     executors?: Record<string, TurnExecutor>;
     /** The modal diff's read seam (main.ts: the vault reader). */
     readCurrent?: (path: string) => string | null | undefined | Promise<string | null | undefined>;

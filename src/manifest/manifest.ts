@@ -96,13 +96,15 @@ export const MANIFEST: readonly ManifestVerb[] = [
         surface: 'official',
     },
 
-    // --- Lexical retrieval (verb-surface §3: core search, NOT officially typed) ---
+    // --- Lexical retrieval: Obsidian's OWN file machinery (re-anchored 2026-11-30
+    //     — the old core-UNTYPED seam is measured dead: asar 1.15.1 never assigns
+    //     app.search; docket R5's dated closure. Official accessors only) ---
     {
         name: 'vault__searchVault',
-        description: 'Find notes containing exact words (lexical search through Obsidian\'s own index — cheap and exact). For questions of meaning or similarity — "notes like X" — call muninn__notesLike instead; never use this family for similarity.',
-        parameters: { type: 'object', properties: { query: { type: 'string', description: 'exact words / Obsidian search query' } }, required: ['query'] },
+        description: 'Find notes containing exact words (lexical: a transient scan of note bodies through Obsidian\'s own folder tree — cheap, exact, no index behind it). For questions of meaning or similarity — "notes like X" — call muninn__notesLike instead; never use this family for similarity.',
+        parameters: { type: 'object', properties: { query: { type: 'string', description: 'exact words (literal — no Obsidian query operators)' } }, required: ['query'] },
         mutation: false,
-        surface: 'core-untyped',
+        surface: 'official',
     },
 
     // --- Palette commands (D-9 + Dan's measured act: executeCommandById, ids namespace:name) ---

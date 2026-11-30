@@ -237,7 +237,11 @@ export default class HuginnPlugin extends Plugin {
                 turnOpBound: this.settings.turnOpBound,
                 traceVerbosity: this.settings.traceVerbosity,
                 gate: new ObsidianApprovalGate(this.app),
-                executors: createVerbExecutors(this.app, this.muninnApi, this.settings.webEnabled),
+                // The door rides LIVE (a getter, never this.muninnApi's value at
+                // construction): services are built at registerView time (main.ts:85),
+                // before onLayoutReady's awaitMuninnReady assigns the door (main.ts:98) —
+                // a captured value was the H1 smoke's captured null (report.md:16/:35).
+                executors: createVerbExecutors(this.app, () => this.muninnApi ?? this.discoverMuninnApi(), this.settings.webEnabled),
                 readCurrent: createSurfaceRead(this.app).readCurrent,
                 getUserMemoryContext: async (scope?: string) => {
                     const ctx = await this.userMemory?.getContext(scope);

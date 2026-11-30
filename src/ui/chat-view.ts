@@ -5,9 +5,20 @@
 // ItemView-based sidebar chat UI. Replaces the floating modal. Keeps the same
 // active-note context strategy: the currently open note is injected as a system
 // message when the view opens or when the user explicitly refreshes context.
+//
+// ADR 06 — the chat text is COPYABLE (docs/decisions/adr-06.md, Accepted 2026-11-30
+// — Dan's word "make the chat text copyable so that I can paste it for you rather
+// than paraphrasing"; carrier Muninn/docs/testing report.md:51):
+//  - The Copy affordance answers with the TEXT OF RECORD (the session's `content`
+//    closed over where the bubble is rendered), never the rendered DOM — a paste
+//    round-trips the model's markdown (law 1).
+//  - A refused clipboard is a Notice naming the cause and the alternative; it NEVER
+//    rides the session's messages, which are the LLM's input (law 3).
+//  - Selection is the convenience half and is named per surface in styles.css —
+//    `user-select` is not inherited (law 2).
 // =============================================================================
 
-import { Component, ItemView, MarkdownRenderer, WorkspaceLeaf, type ViewStateResult, type EventRef } from 'obsidian';
+import { Component, ItemView, MarkdownRenderer, Notice, WorkspaceLeaf, type ViewStateResult, type EventRef } from 'obsidian';
 import { ChatController, type ChatSession } from '../chat/chat.ts';
 import { emptyChatState, sanitizeChatState, type HuginnChatState } from './chat-state.ts';
 import { parseUserMemoryCommand } from '../memory/commands.ts';
@@ -350,6 +361,29 @@ export class HuginnChatView extends ItemView {
             void MarkdownRenderer.render(this.app, content, bodyEl, this.session.activeNotePath ?? '', this);
         } else {
             bodyEl.innerText = content;
+        }
+
+        // ADR-06 law 1: the affordance copies the TEXT OF RECORD — the session's `content`
+        // string, closed over here — not the rendered DOM, so a pasted answer round-trips
+        // its markdown (fences, lists, headings) instead of arriving flattened.
+        const copyBtn = bubble.createEl('button', {
+            cls: 'huginn-chat-copy',
+            text: 'Copy',
+        });
+        copyBtn.addEventListener('click', () => {
+            void this.copyText(content);
+        });
+    }
+
+    /** ADR-06 law 3: clipboard write of a message's raw text; refusal is a Notice. */
+    private async copyText(content: string): Promise<void> {
+        try {
+            await navigator.clipboard.writeText(content);
+        } catch (e) {
+            // The clipboard can be refused (no clipboard surface, denied permission). Say
+            // so with the cause and the alternative — and NEVER push a status line into
+            // the session: the transcript is the LLM's input (law 3).
+            new Notice(`Huginn could not write the clipboard (${(e as Error).message}) — select the text in the chat window and copy it instead.`);
         }
     }
 

@@ -60,6 +60,16 @@
     line-height: 1.45;
 }
 
+/* ADR 06 — selection is EXPLICIT: `user-select` is not inherited, so a container
+   rule alone would leave the markdown-rendered body back at its default. Name the
+   surfaces, and the rendered descendants (law 2). */
+.huginn-chat-messages,
+.huginn-chat-message-body,
+.huginn-chat-message-body * {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
 .huginn-chat-message-role {
     font-size: 0.75em;
     font-weight: 600;
@@ -89,6 +99,20 @@
     background-color: var(--background-primary-alt);
     border-bottom-left-radius: 2px;
     color: var(--text-normal);
+}
+
+/* ADR 06 — the copy affordance: the message's raw text to the clipboard (law 1).
+   Unobtrusive, sits at the bubble's inline end under the body. */
+.huginn-chat-copy {
+    align-self: flex-end;
+    flex-shrink: 0;
+    font-size: 0.7em;
+    opacity: 0.7;
+    padding: 0 6px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    cursor: pointer;
 }
 
 .huginn-chat-input-container {
