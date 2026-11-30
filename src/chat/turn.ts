@@ -30,7 +30,11 @@
 // manifest referent for the web class today — plumbing, not semantics).
 // adr-02 §5 (Huginn root): the default class is the MANIFEST name-class —
 // 'surface === web' — when no caller predicate is supplied. The disclosed gap
-// is closed: the D-13 detector finally has a manifest referent.
+// is closed: the D-13 detector finally has a manifest referent. Request-wire
+// tool_calls arguments ride as OBJECTS (measured 2026-11-30, server 0.40.18:
+// native /api/chat 400s on string echoes, body "Value looks like object, but
+// can't find closing '}' symbol"; research §1 arguments:<object>) — the
+// malformed class echoes the disclosed empty object (f45 V10a/b pin).
 // =============================================================================
 
 import { laneTrace } from '../trace.ts';
@@ -129,7 +133,20 @@ export class OllamaToolsClient implements TurnLlmClient {
                 }),
                 signal: controller.signal,
             });
-            if (!res.ok) return null;
+            if (!res.ok) {
+                let body = '';
+                try {
+                    body = await res.text();
+                } catch {
+                    // ignore secondary read failure
+                }
+                // The committed client.ts:90-99 discipline: without this the 400 body
+                // never reaches the console (measured 2026-11-30: every turn died at
+                // round 2 with an invisible HTTP 400).
+                // eslint-disable-next-line no-console
+                console.warn('[Huginn] Ollama chat HTTP', res.status, body.slice(0, 1000));
+                return null;
+            }
             return await readAssistantStream(res, controller.signal, this.opts.traceVerbosity === true);
         } catch (e) {
             console.log('DBG catch:', (e as Error).name, (e as Error).message, (e as Error).stack?.split('\n')[1] ?? '');
@@ -152,10 +169,31 @@ function toWire(m: TurnMessage): Record<string, unknown> {
         return {
             role: m.role,
             content: m.content,
-            tool_calls: m.toolCalls.map((c) => ({ id: c.id ?? '', type: 'function', function: { name: c.name, arguments: c.argumentsJson } })),
+            tool_calls: m.toolCalls.map((c) => ({ id: c.id ?? '', type: 'function', function: { name: c.name, arguments: wireArguments(c.argumentsJson) } })),
         };
     }
     return { role: m.role, content: m.content };
+}
+
+/** Request-wire argument shape — measured 2026-11-30 vs local server 0.40.18:
+ *  native /api/chat RE-parses echoed assistant tool_calls and REJECTS string
+ *  arguments (HTTP 400, body {"error":"Value looks like object, but can't find
+ *  closing '}' symbol"}) — the round-trip rides arguments as OBJECTS (research/
+ *  ollama-tool-calling §1: arguments:<object>; the streaming fragments are
+ *  parsed here, same text the loop already parses at the executor boundary).
+ *  A call whose fragments never parsed was rejected at the tool boundary BEFORE
+ *  execution; its echo rides the DISCLOSED empty object — a string echo would
+ *  re-400 the whole request (policed at f45 V10a/b). */
+function wireArguments(argsJson: string): Record<string, unknown> {
+    try {
+        const parsed = JSON.parse(argsJson);
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return parsed as Record<string, unknown>;
+        }
+    } catch {
+        // malformed class: fall through to the empty-object echo below
+    }
+    return {};
 }
 
 async function readAssistantStream(res: Response, signal?: AbortSignalLike, traceOn: boolean = false): Promise<AssistantTurn | null> {

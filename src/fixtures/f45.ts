@@ -63,6 +63,16 @@
 //       executor wired at this anatomy yet (recipe leg territory) → machine-
 //       readable is_error result + decision recorded 'no-executor'; turn
 //       continues. Honest fallback, disclosed.
+//   V10 Request-wire argument shape (the 400 face, measured 2026-11-30 vs
+//       local server 0.40.18): native /api/chat REJECTS string arguments on
+//       echoed assistant tool_calls (HTTP 400, body "Value looks like object,
+//       but can't find closing '}' symbol") — echoes ride arguments as
+//       OBJECTS (research/ollama-tool-calling §1: arguments:<object>); a
+//       never-parsed call (rejected at the tool boundary BEFORE execution)
+//       echoes as the DISCLOSED empty object (a string echo re-400s the
+//       whole request); non-ok HTTP rides null + ONE logged status+body
+//       line (the committed client.ts:90-99 discipline — without it the 400
+//       is invisible outside DevTools).
 //
 // CHOICES (disclosed, executor's unless canon fixes them):
 //   - f45 continues the record chain (f42 manifest, f43 validator, f44 gate).
@@ -593,6 +603,100 @@ async function main(): Promise<void> {
             });
             check(outcomeV9c.notices.length === 0 && outcomeV9c.answer === 'Just conversation.',
                 `V9c: no-executors turn gets NO disclosure (nothing offered) — got ${JSON.stringify(outcomeV9c.notices)}`);
+        }
+
+        // ---------- V10 — request-wire argument shape + non-ok honest logging (measured 400 face) ----------
+        {
+            const filesV10 = new Map<string, string>([['notes/omega.md', 'Omega body.']]);
+            const gateV10: ApprovalGate = {
+                approve: async (request: ApprovalRequest, _signal?: AbortSignalLike): Promise<ApprovalResult | null> => ({ approved: true }),
+            };
+            const execV10: Record<string, (a: Record<string, unknown>) => Promise<{ content: string }>> = {
+                'vault__readNote': async (a: Record<string, unknown>): Promise<{ content: string }> => ({ content: filesV10.get(String(a.path)) ?? `note not found: ${String(a.path)}` }),
+            };
+            const clientV10 = new OllamaToolsClient({ baseUrl: 'http://canned.invalid:11434', model: 'canned-4b', timeoutMs: 90000 });
+
+            // V10a — a VALID call round-trips: its assistant echo on the NEXT request carries
+            // function.arguments as an OBJECT (Ollama native rejects string echoes — measured
+            // 2026-11-30, server 0.40.18: HTTP 400 {"error":"Value looks like object, but can't
+            // find closing '}' symbol"}).
+            const wireBeforeV10 = wire.length;
+            queueScript(assistantChunks([{ id: 'v10-call-1', name: 'vault__readNote', args: { path: 'notes/omega.md' } }], null));
+            queueScript(assistantChunks([], 'Omega read.'));
+            const outcomeV10a = await runTurn('Read omega.', {
+                transport: clientV10, gate: gateV10, executors: execV10,
+                policy: { mode: 'ASK' as ApprovalMode },
+                turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+                readCurrent: (path: string): Promise<string | null> => Promise.resolve<string | null>(filesV10.get(path) ?? null),
+            });
+            const echoArgsV10: Array<unknown> = [];
+            for (let i = wireBeforeV10; i < wire.length; i++) {
+                for (const m of wire[i].messages) {
+                    const mm = m as Record<string, unknown>;
+                    if (mm.role === 'assistant' && Array.isArray(mm.tool_calls)) {
+                        for (const tc of mm.tool_calls) echoArgsV10.push((tc as { function: { arguments: unknown } }).function.arguments);
+                    }
+                }
+            }
+            check(echoArgsV10.length === 1 && typeof echoArgsV10[0] === 'object' && echoArgsV10[0] !== null && !Array.isArray(echoArgsV10[0])
+                && JSON.stringify(echoArgsV10[0]) === JSON.stringify({ path: 'notes/omega.md' }),
+                `V10a: assistant echo on the request wire rides arguments as an OBJECT equal to the call (research §1 arguments:<object>, measured 400 face) — got ${JSON.stringify(echoArgsV10)}`);
+            check(outcomeV10a.endedBy === 'answer' && outcomeV10a.answer === 'Omega read.', 'V10a: the object-echo turn still round-trips to an answer');
+
+            // V10b — malformed call: rejected at the tool boundary BEFORE execution (decision
+            // 'malformed-args'), loop CONTINUES; its echo must still be wire-valid — the
+            // disclosed empty OBJECT (the call text never parsed; a string echo re-400s).
+            const wireBeforeV10b = wire.length;
+            queueScript([
+                JSON.stringify({ message: { role: 'assistant', tool_calls: [{ index: 0, id: 'v10-call-2', type: 'function', function: { name: 'vault__readNote', arguments: '{"path": "notes' } }] } }) + '\n',
+                JSON.stringify({ message: { tool_calls: [{ index: 0, function: { arguments: '/omega.md' } }] } }) + '\n',
+                JSON.stringify({ message: { role: 'assistant' }, done: true }) + '\n',
+            ]);
+            queueScript(assistantChunks([], 'Recovered after the malformed call.'));
+            const outcomeV10b = await runTurn('Read omega with a broken call.', {
+                transport: clientV10, gate: gateV10, executors: execV10,
+                policy: { mode: 'ASK' as ApprovalMode },
+                turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+                readCurrent: (path: string): Promise<string | null> => Promise.resolve<string | null>(null),
+            });
+            check(outcomeV10b.calls.some((c) => c.decision === 'malformed-args')
+                && outcomeV10b.endedBy === 'answer' && outcomeV10b.answer === 'Recovered after the malformed call.',
+                `V10b: malformed call rejected before execution, loop CONTINUES to the answer (Design :43 class) — endedBy ${outcomeV10b.endedBy}`);
+            const echoV10b: Array<unknown> = [];
+            for (let i = wireBeforeV10b; i < wire.length; i++) {
+                for (const m of wire[i].messages) {
+                    const mm = m as Record<string, unknown>;
+                    if (mm.role === 'assistant' && Array.isArray(mm.tool_calls)) {
+                        for (const tc of mm.tool_calls) echoV10b.push((tc as { function: { arguments: unknown } }).function.arguments);
+                    }
+                }
+            }
+            check(echoV10b.length === 1 && typeof echoV10b[0] === 'object' && echoV10b[0] !== null && !Array.isArray(echoV10b[0])
+                && JSON.stringify(echoV10b[0]) === '{}',
+                `V10b: the malformed echo rides the disclosed empty OBJECT (a string echo re-400s the whole request) — got ${JSON.stringify(echoV10b)}`);
+
+            // V10c — non-ok honest logging: canned HTTP 400 → transport null (nothing executed)
+            // + ONE logged status+body line (without it the 400 body never reaches the console).
+            const realWarn = console.warn;
+            const warnLinesV10c: Array<string> = [];
+            console.warn = (...a: unknown[]): void => { warnLinesV10c.push(a.map((x: unknown): string => String(x)).join(' ')); };
+            (globalThis as Record<string, unknown>).fetch = async (_url: string, _opts: unknown): Promise<Response> =>
+                new Response('{"error":"Value looks like object, but can\'t find closing \'}\' symbol"}', { status: 400, headers: { 'Content-Type': 'application/json' } });
+            const outcomeV10c = await runTurn('Any question at all.', {
+                transport: clientV10, gate: gateV10, executors: execV10,
+                policy: { mode: 'ASK' as ApprovalMode },
+                turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+                readCurrent: (path: string): Promise<string | null> => Promise.resolve<string | null>(null),
+            });
+            console.warn = realWarn;
+            (globalThis as Record<string, unknown>).fetch = patchedFetch;
+            check(outcomeV10c.endedBy === 'abort' && outcomeV10c.rounds === 1 && outcomeV10c.calls.length === 0,
+                `V10c: non-ok transport → null → nothing executed, honest endedBy — got ${JSON.stringify([outcomeV10c.endedBy, outcomeV10c.rounds])}`);
+            check(warnLinesV10c.length === 1 && warnLinesV10c[0].includes('[Huginn] Ollama chat HTTP 400') && warnLinesV10c[0].includes('Value looks like object'),
+                `V10c: the HTTP status + body excerpt are LOGGED (committed client.ts:90-99 discipline) — got ${JSON.stringify(warnLinesV10c)}`);
         }
 
     (globalThis as Record<string, unknown>).fetch = realFetch;
