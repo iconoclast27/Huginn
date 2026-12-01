@@ -60,9 +60,11 @@
     line-height: 1.45;
 }
 
-/* ADR 06 — selection is EXPLICIT: `user-select` is not inherited, so a container
-   rule alone would leave the markdown-rendered body back at its default. Name the
-   surfaces, and the rendered descendants (law 2). */
+/* ADR 06 → ADR 07 — selection is EXPLICIT and IS the function (adr-07 law 1: cursor
+   selection, its copy reaching the report, is the whole of copyability — the per-bubble
+   `Copy` affordance is retired, not hidden). `user-select` is not inherited, so a container
+   rule alone would leave the markdown-rendered body back at its default: name the
+   surfaces, and the rendered descendants (adr-06 law 2 survives). */
 .huginn-chat-messages,
 .huginn-chat-message-body,
 .huginn-chat-message-body * {
@@ -101,19 +103,8 @@
     color: var(--text-normal);
 }
 
-/* ADR 06 — the copy affordance: the message's raw text to the clipboard (law 1).
-   Unobtrusive, sits at the bubble's inline end under the body. */
-.huginn-chat-copy {
-    align-self: flex-end;
-    flex-shrink: 0;
-    font-size: 0.7em;
-    opacity: 0.7;
-    padding: 0 6px;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    cursor: pointer;
-}
+/* ADR 07 (dated addendum to adr-06): NO `.huginn-chat-copy` rule — the affordance class is
+   deleted at the source (`chat-view.ts`), dead style territory stays dead here too. */
 
 .huginn-chat-input-container {
     display: flex;

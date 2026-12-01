@@ -50,3 +50,15 @@ copy answers with — is asserted here in law and measured at the smoke.
   each turn (`scrollToBottom`), so a long answer can sit partly out of view — a scroll/viewport face
   awaiting its own word; and tool-result/trace text (the `applied=… bytes=…` lines) is console-side,
   not chat-side — the paste-a-trace face stays open.
+
+## 4. Dated addendum 2026-12-01 (conforming revision — the AFFORDANCE half RETIRED)
+
+Dan's act on the H1 smoke report (row 4: *"I didn't mean a copy button was necessary, I simply wanted
+the text throughout the chat to be selectable and copyable"* — the row PASSED as written; the act revises
+the SHAPE) plus the boundary act *"Remove the copy buttons, since they were not the intended
+functionality."* Ruled as **adr-07** (Accepted 2026-12-01): cursor selection (this ADR's law 2, the
+per-surface `user-select` rules) is now the FUNCTION; the `Copy` button, `copyText`, its `Notice`, and
+the `.huginn-chat-copy` rule are deleted; the raw-text round-trip claim (law 1) and the refused-clipboard
+`Notice` face (law 3) retire with the affordance — selection copies DISPLAYED text and never claims
+markdown-source round trip. Laws 2, 4, 5 survive (surfaces named, read-only/ungated, both roles
+selectable). This ADR stays as its acceptance record; the living shape is adr-07.
