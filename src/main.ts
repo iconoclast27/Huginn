@@ -7,9 +7,10 @@
 // index and exposes it through getMuninnApi().
 // =============================================================================
 
-import { Plugin, Setting, PluginSettingTab, Notice, WorkspaceLeaf, type App } from 'obsidian';
-import { DEFAULT_SETTINGS, sanitizeSettings, type HuginnSettings } from './settings.ts';
+import { Plugin, Setting, PluginSettingTab, Notice, WorkspaceLeaf, type App, type DropdownComponent } from 'obsidian';
+import { DEFAULT_SETTINGS, sanitizeSettings, type HuginnSettings, type ProviderKind } from './settings.ts';
 import { OllamaChatClient } from './llm/client.ts';
+import { listModels } from './llm/provider.ts';
 import { ObsidianMemoryStorage } from './memory/obsidian-storage.ts';
 import { UserMemory, ChatSummaryMemory } from './memory/kinds.ts';
 import { ObsidianRecipeSource } from './recipes/obsidian-source.ts';
@@ -97,16 +98,24 @@ export default class HuginnPlugin extends Plugin {
                 }
                 this.muninnApi = api;
                 this.turnClient = new OllamaToolsClient({
-                    baseUrl: this.settings.ollamaUrl,
-                    model: this.settings.ollamaChatModel,
-                    timeoutMs: this.settings.chatTimeoutMs,
-                    traceVerbosity: this.settings.traceVerbosity,
+                    baseUrl: '',
+                    model: '',
+                    getBaseUrl: () => this.settings.ollamaUrl,
+                    getModel: () => this.settings.ollamaChatModel,
+                    getProvider: () => this.settings.provider,
+                    getApiKey: () => this.settings.apiKey,
+                    getTimeoutMs: () => this.settings.chatTimeoutMs,
+                    getTraceVerbosity: () => this.settings.traceVerbosity,
                 });
                 this.chatClient = new OllamaChatClient({
-                    baseUrl: this.settings.ollamaUrl,
-                    model: this.settings.ollamaChatModel,
-                    timeoutMs: this.settings.chatTimeoutMs,
-                    traceVerbosity: this.settings.traceVerbosity,
+                    baseUrl: '',
+                    model: '',
+                    getBaseUrl: () => this.settings.ollamaUrl,
+                    getModel: () => this.settings.ollamaChatModel,
+                    getProvider: () => this.settings.provider,
+                    getApiKey: () => this.settings.apiKey,
+                    getTimeoutMs: () => this.settings.chatTimeoutMs,
+                    getTraceVerbosity: () => this.settings.traceVerbosity,
                 });
                 const memoryStorage = new ObsidianMemoryStorage(this.app.vault);
                 this.userMemory = new UserMemory(memoryStorage, this.settings.memory);
@@ -213,10 +222,14 @@ export default class HuginnPlugin extends Plugin {
 
     private createChatViewServices(): import('./ui/chat-view.ts').ChatViewServices {
         const llmClient = this.chatClient ?? new OllamaChatClient({
-            baseUrl: this.settings.ollamaUrl,
-            model: this.settings.ollamaChatModel,
-            timeoutMs: this.settings.chatTimeoutMs,
-            traceVerbosity: this.settings.traceVerbosity,
+            baseUrl: '',
+            model: '',
+            getBaseUrl: () => this.settings.ollamaUrl,
+            getModel: () => this.settings.ollamaChatModel,
+            getProvider: () => this.settings.provider,
+            getApiKey: () => this.settings.apiKey,
+            getTimeoutMs: () => this.settings.chatTimeoutMs,
+            getTraceVerbosity: () => this.settings.traceVerbosity,
         });
         const getSettings = () => this.settings;
         const getMemory = () => ({
@@ -228,10 +241,14 @@ export default class HuginnPlugin extends Plugin {
                 app: this.app,
                 llmClient,
                 turnClient: this.turnClient ?? new OllamaToolsClient({
-                    baseUrl: this.settings.ollamaUrl,
-                    model: this.settings.ollamaChatModel,
-                    timeoutMs: this.settings.chatTimeoutMs,
-                    traceVerbosity: this.settings.traceVerbosity,
+                    baseUrl: '',
+                    model: '',
+                    getBaseUrl: () => this.settings.ollamaUrl,
+                    getModel: () => this.settings.ollamaChatModel,
+                    getProvider: () => this.settings.provider,
+                    getApiKey: () => this.settings.apiKey,
+                    getTimeoutMs: () => this.settings.chatTimeoutMs,
+                    getTraceVerbosity: () => this.settings.traceVerbosity,
                 }),
                 approvalMode: this.settings.approvalMode,
                 turnOpBound: this.settings.turnOpBound,
@@ -306,19 +323,47 @@ class HuginnSettingTab extends PluginSettingTab {
         containerEl.createEl('h2', { text: 'Huginn Settings' });
 
         new Setting(containerEl)
-            .setName('Ollama base URL')
-            .setDesc('Base URL for the Ollama API, without trailing slash.')
+            .setName('Chat provider')
+            .setDesc('Endpoint anatomy the transport speaks.')
+            .addDropdown((dropdown) => dropdown
+                .addOption('ollama', 'Ollama (native /api/chat)')
+                .addOption('openai-compat', 'OpenAI-compatible (/v1/chat/completions)')
+                .setValue(this.plugin.settings.provider)
+                .onChange(async (value) => {
+                    const v = value as ProviderKind;
+                    if (v === 'ollama' || v === 'openai-compat') {
+                        this.plugin.settings.provider = v;
+                        await this.plugin.saveData(this.plugin.settings);
+                        this.display();
+                    }
+                }));
+
+        new Setting(containerEl)
+            .setName('Base URL')
+            .setDesc('Base URL for the chat API, without trailing slash.')
             .addText((text) => text
                 .setPlaceholder('http://localhost:11434')
                 .setValue(this.plugin.settings.ollamaUrl)
                 .onChange(async (value) => {
                     this.plugin.settings.ollamaUrl = value.replace(/\/$/, '');
                     await this.plugin.saveData(this.plugin.settings);
+                    void this.populateModelDropdown(modelDropdown);
+                }));
+
+        new Setting(containerEl)
+            .setName('API key')
+            .setDesc('Bearer token for OpenAI-compatible endpoints. Ignored by Ollama-local.')
+            .addText((text) => text
+                .setPlaceholder('sk-...')
+                .setValue(this.plugin.settings.apiKey)
+                .onChange(async (value) => {
+                    this.plugin.settings.apiKey = value;
+                    await this.plugin.saveData(this.plugin.settings);
                 }));
 
         new Setting(containerEl)
             .setName('Chat model')
-            .setDesc('Ollama model used for skill chat completions. Must be a chat-capable model, not an embedding model.')
+            .setDesc('Model id used for skill chat completions. Arbitrary ids are accepted.')
             .addText((text) => text
                 .setPlaceholder('qwen3.5:4b')
                 .setValue(this.plugin.settings.ollamaChatModel)
@@ -326,6 +371,34 @@ class HuginnSettingTab extends PluginSettingTab {
                     this.plugin.settings.ollamaChatModel = value;
                     await this.plugin.saveData(this.plugin.settings);
                 }));
+
+        let modelDropdown: DropdownComponent | null = null;
+        const modelSetting = new Setting(containerEl)
+            .setName('Chat model (dropdown)')
+            .setDesc('Live model list from the endpoint — a convenience, not the authority.');
+        modelSetting.addDropdown((dropdown) => {
+            modelDropdown = dropdown;
+            dropdown.addOption('', '(fetching models...)');
+            dropdown.setValue('');
+            dropdown.setDisabled(true);
+            dropdown.onChange(async (value) => {
+                if (value.length > 0) {
+                    this.plugin.settings.ollamaChatModel = value;
+                    await this.plugin.saveData(this.plugin.settings);
+                    this.display();
+                }
+            });
+        });
+        modelSetting.addButton((button) => button
+            .setButtonText('Refresh')
+            .setTooltip('Re-fetch the model list from the endpoint')
+            .onClick(() => {
+                if (modelDropdown) void this.populateModelDropdown(modelDropdown);
+            }));
+
+        // Kick off an async population of the dropdown. The placeholder stays
+        // honest if the endpoint is unreachable.
+        if (modelDropdown) void this.populateModelDropdown(modelDropdown);
 
         new Setting(containerEl)
             .setName('Chat timeout (ms)')
@@ -370,14 +443,46 @@ class HuginnSettingTab extends PluginSettingTab {
                     await this.plugin.saveData(this.plugin.settings);
                 }));
 
-            new Setting(containerEl)
-                .setName('Web reading')
-                .setDesc('Enable the external-reading (web__) family. Off by default; the verbs stay visible and answer honestly when disabled (adr-02: shape before function).')
-                .addToggle((toggle) => toggle
-                    .setValue(this.plugin.settings.webEnabled)
-                    .onChange(async (value) => {
-                        this.plugin.settings.webEnabled = value;
-                        await this.plugin.saveData(this.plugin.settings);
-                    }));
+        new Setting(containerEl)
+            .setName('Web reading')
+            .setDesc('Enable the external-reading (web__) family. Off by default; the verbs stay visible and answer honestly when disabled (adr-02: shape before function).')
+            .addToggle((toggle) => toggle
+                .setValue(this.plugin.settings.webEnabled)
+                .onChange(async (value) => {
+                    this.plugin.settings.webEnabled = value;
+                    await this.plugin.saveData(this.plugin.settings);
+                }));
+    }
+
+    private async populateModelDropdown(dropdown: DropdownComponent | null): Promise<void> {
+        if (!dropdown) return;
+        const cfg = {
+            kind: this.plugin.settings.provider,
+            baseUrl: this.plugin.settings.ollamaUrl,
+            model: this.plugin.settings.ollamaChatModel,
+            apiKey: this.plugin.settings.apiKey,
+        };
+        dropdown.selectEl.empty();
+        dropdown.addOption('', '(endpoint unreachable — type an id above)');
+        dropdown.setValue('');
+        dropdown.setDisabled(true);
+        const models = await listModels(cfg);
+        dropdown.selectEl.empty();
+        if (models.length === 0) {
+            dropdown.addOption('', '(no models fetched)');
+            dropdown.setValue('');
+            dropdown.setDisabled(true);
+            return;
+        }
+        dropdown.setDisabled(false);
+        dropdown.addOption('', '(select a model)');
+        for (const id of models) {
+            dropdown.addOption(id, id);
+        }
+        if (models.includes(this.plugin.settings.ollamaChatModel)) {
+            dropdown.setValue(this.plugin.settings.ollamaChatModel);
+        } else {
+            dropdown.setValue('');
+        }
     }
 }

@@ -7,17 +7,14 @@
 // =============================================================================
 
 import { laneTrace } from '../trace.ts';
+import type { ProviderKind } from '../settings.ts';
+import { buildChatRequest, parseAssistantStream } from './provider.ts';
+import type { ProviderConfig, AbortSignalLike } from './provider.ts';
+export type { AbortSignalLike } from './provider.ts';
 
 export interface ChatMessage {
     role: 'system' | 'user' | 'assistant';
     content: string;
-}
-
-/** Minimal subset of the DOM AbortSignal that the clients need for cancellation. */
-export interface AbortSignalLike {
-    readonly aborted: boolean;
-    addEventListener(type: 'abort', listener: () => void): void;
-    removeEventListener(type: 'abort', listener: () => void): void;
 }
 
 export interface LlmClient {
@@ -45,15 +42,26 @@ export class EchoLlmClient implements LlmClient {
 }
 
 // ---------------------------------------------------------------------------
-// Ollama chat completion client
+// Ollama chat completion client (ADR 12: provider-aware, class name preserved)
 // ---------------------------------------------------------------------------
 
 export interface OllamaChatOptions {
+    /** Static fallback when getters are absent. */
     baseUrl: string;
     model: string;
+    /** ADR 12 provider kind; defaults to ollama. */
+    provider?: ProviderKind;
+    apiKey?: string;
     systemPrompt?: string;
     timeoutMs?: number;
     traceVerbosity?: boolean;
+    /** ADR 09: live getters consumed per send. When provided, static fields are ignored. */
+    getBaseUrl?: () => string;
+    getModel?: () => string;
+    getProvider?: () => ProviderKind;
+    getApiKey?: () => string;
+    getTimeoutMs?: () => number;
+    getTraceVerbosity?: () => boolean;
 }
 
 export class OllamaChatClient implements ChatLlmClient {
@@ -69,22 +77,20 @@ export class OllamaChatClient implements ChatLlmClient {
 
     async chat(messages: ChatMessage[], signal?: AbortSignalLike): Promise<string | null> {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 60000);
+        const cfg = this.getConfig();
+        const timeoutMs = this.getTimeoutMs();
+        const traceOn = this.getTraceVerbosity();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
         const onExternalAbort = () => controller.abort();
         signal?.addEventListener('abort', onExternalAbort);
 
         try {
-            const res = await fetch(`${this.opts.baseUrl}/api/chat`, {
+            const req = buildChatRequest(cfg, messages, true);
+            const res = await fetch(req.url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    model: this.opts.model,
-                    messages,
-                    stream: true,
-                    // Do not send "format": "json" — Ollama versions vary in how they
-                    // validate it, and the recipe's system prompt already demands raw JSON.
-                }),
+                headers: req.headers,
+                body: JSON.stringify(req.body),
                 signal: controller.signal,
             });
             if (!res.ok) {
@@ -95,14 +101,13 @@ export class OllamaChatClient implements ChatLlmClient {
                     // ignore secondary read failure
                 }
                 // eslint-disable-next-line no-console
-                console.warn('[Huginn] Ollama chat HTTP', res.status, body.slice(0, 1000));
+                console.warn('[Huginn] chat HTTP', res.status, body.slice(0, 1000));
                 return null;
             }
-            // Poll the controller's signal inside the stream loop, not the external
-            // arg: the user's abort is routed into the controller by onExternalAbort,
-            // and the internal timeout aborts there too. Polling the external arg
-            // leaves the loop deaf to both (Scenario F).
-            return await this.readStreamingResponse(res, controller.signal);
+            const turn = await parseAssistantStream(cfg, res, controller.signal, traceOn);
+            if (turn === null) return null;
+            if (turn.content === null) return null;
+            return stripJsonFences(turn.content.trim());
         } catch (e) {
             if ((e as Error).name === 'AbortError') {
                 if (signal?.aborted) {
@@ -110,10 +115,10 @@ export class OllamaChatClient implements ChatLlmClient {
                     return null;
                 }
                 // eslint-disable-next-line no-console
-                console.warn('[Huginn] Ollama chat timed out');
+                console.warn('[Huginn] chat timed out');
             } else {
                 // eslint-disable-next-line no-console
-                console.warn('[Huginn] Ollama chat failed:', (e as Error).message);
+                console.warn('[Huginn] chat failed:', (e as Error).message);
             }
             return null;
         } finally {
@@ -122,43 +127,21 @@ export class OllamaChatClient implements ChatLlmClient {
         }
     }
 
-    private async readStreamingResponse(res: Response, signal?: AbortSignalLike): Promise<string | null> {
-        if (!res.body) return null;
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let content = '';
-        let skipped = 0;
-        try {
-            while (true) {
-                if (signal?.aborted) {
-                    await reader.cancel();
-                    return null;
-                }
-                const { done, value } = await reader.read();
-                if (done) break;
-                const chunk = decoder.decode(value, { stream: true });
-                for (const line of chunk.split('\n')) {
-                    const trimmed = line.trim();
-                    if (!trimmed) continue;
-                    try {
-                        const data = JSON.parse(trimmed) as { message?: { content?: string }; done?: boolean };
-                        if (data.message?.content) {
-                            content += data.message.content;
-                        }
-                        if (data.done) break;
-                    } catch {
-                        skipped++; // Ignore malformed streaming lines (counted for the trace).
-                    }
-                }
-            }
-        } finally {
-            reader.releaseLock();
-        }
-        if (this.opts.traceVerbosity === true) {
-            laneTrace(`chat one-shot done content=${content.length}b skipped=${skipped}`);
-        }
-        return stripJsonFences(content.trim());
+    private getConfig(): ProviderConfig {
+        return {
+            kind: this.getProvider(),
+            baseUrl: this.getBaseUrl(),
+            model: this.getModel(),
+            apiKey: this.getApiKey(),
+        };
     }
+
+    private getBaseUrl(): string { return this.opts.getBaseUrl?.() ?? this.opts.baseUrl; }
+    private getModel(): string { return this.opts.getModel?.() ?? this.opts.model; }
+    private getProvider(): ProviderKind { return this.opts.getProvider?.() ?? this.opts.provider ?? 'ollama'; }
+    private getApiKey(): string { return this.opts.getApiKey?.() ?? this.opts.apiKey ?? ''; }
+    private getTimeoutMs(): number { return this.opts.getTimeoutMs?.() ?? this.opts.timeoutMs ?? 60000; }
+    private getTraceVerbosity(): boolean { return this.opts.getTraceVerbosity?.() ?? this.opts.traceVerbosity ?? false; }
 }
 
 function stripJsonFences(text: string): string {

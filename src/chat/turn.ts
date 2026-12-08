@@ -46,25 +46,18 @@ import type { ApprovalPolicy } from '../harness/gate.ts';
 import type { ApprovalGate } from '../harness/approval-gate.ts';
 import type { GateOutcome } from '../harness/gate.ts';
 import type { ToolCallVerdict } from '../harness/validator.ts';
-import type { AbortSignalLike } from '../llm/client.ts';
+import type { ProviderKind } from '../settings.ts';
+import { buildToolsRequest, parseAssistantStream } from '../llm/provider.ts';
+import type { AbortSignalLike, AssistantTurn, TurnToolCall, ProviderConfig } from '../llm/provider.ts';
+
+export type { AssistantTurn, TurnToolCall } from '../llm/provider.ts';
 
 // ---------- wire anatomy (the new turn anatomy's message union) ----------
-export interface TurnToolCall {
-    id: string | null;
-    name: string;
-    argumentsJson: string;
-}
-
-export interface AssistantTurn {
-    content: string | null;
-    toolCalls: TurnToolCall[];
-}
-
 export interface TurnMessage {
     role: 'system' | 'user' | 'assistant' | 'tool';
     content: string;
     /** Assistant round-trip (native-tools echo shape). */
-    toolCalls?: TurnToolCall[];
+    toolCalls?: import('../llm/provider.ts').TurnToolCall[];
     /** role:"tool" only — the id of the call this result answers. */
     tool_call_id?: string;
     name?: string;
@@ -107,8 +100,18 @@ export interface TurnLlmClient {
 export interface OllamaToolsOptions {
     baseUrl: string;
     model: string;
+    /** ADR 12 provider kind; defaults to ollama. */
+    provider?: ProviderKind;
+    apiKey?: string;
     timeoutMs?: number;
     traceVerbosity?: boolean;
+    /** ADR 09: live getters consumed per send. When provided, static fields are ignored. */
+    getBaseUrl?: () => string;
+    getModel?: () => string;
+    getProvider?: () => ProviderKind;
+    getApiKey?: () => string;
+    getTimeoutMs?: () => number;
+    getTraceVerbosity?: () => boolean;
 }
 
 export class OllamaToolsClient implements TurnLlmClient {
@@ -116,21 +119,18 @@ export class OllamaToolsClient implements TurnLlmClient {
 
     async chatTurn(messages: TurnMessage[], tools: ManifestVerb[], signal?: AbortSignalLike): Promise<AssistantTurn | null> {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 60000);
+        const cfg = this.getConfig();
+        const timeoutMs = this.getTimeoutMs();
+        const traceOn = this.getTraceVerbosity();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
         const onExternalAbort = (): void => { controller.abort(); };
         signal?.addEventListener('abort', onExternalAbort);
         try {
-            const res = await fetch(`${this.opts.baseUrl}/api/chat`, {
+            const req = buildToolsRequest(cfg, messages, tools);
+            const res = await fetch(req.url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    model: this.opts.model,
-                    messages: messages.map((m) => toWire(m)),
-                    tools: tools.map((v) => ({ type: 'function', function: { name: v.name, description: v.description, parameters: v.parameters } })),
-                    stream: true,
-                    // No "format": "json" — the committed client's measured note
-                    // (client.ts:76): Ollama versions vary in validating it.
-                }),
+                headers: req.headers,
+                body: JSON.stringify(req.body),
                 signal: controller.signal,
             });
             if (!res.ok) {
@@ -147,9 +147,8 @@ export class OllamaToolsClient implements TurnLlmClient {
                 console.warn('[Huginn] Ollama chat HTTP', res.status, body.slice(0, 1000));
                 return null;
             }
-            return await readAssistantStream(res, controller.signal, this.opts.traceVerbosity === true);
+            return await parseAssistantStream(cfg, res, controller.signal, traceOn);
         } catch (e) {
-            console.log('DBG catch:', (e as Error).name, (e as Error).message, (e as Error).stack?.split('\n')[1] ?? '');
             if ((e as Error).name === 'AbortError') return null;
             return null;
         } finally {
@@ -157,144 +156,22 @@ export class OllamaToolsClient implements TurnLlmClient {
             clearTimeout(timeout);
         }
     }
-}
 
-function toWire(m: TurnMessage): Record<string, unknown> {
-    if (m.role === 'tool') {
-        const out: Record<string, unknown> = { role: 'tool', tool_call_id: m.tool_call_id ?? '', name: m.name ?? '', content: m.content };
-        if (m.is_error !== undefined) out.is_error = m.is_error;
-        return out;
-    }
-    if (m.toolCalls && m.toolCalls.length > 0) {
+    private getConfig(): ProviderConfig {
         return {
-            role: m.role,
-            content: m.content,
-            tool_calls: m.toolCalls.map((c) => ({ id: c.id ?? '', type: 'function', function: { name: c.name, arguments: wireArguments(c.argumentsJson) } })),
+            kind: this.getProvider(),
+            baseUrl: this.getBaseUrl(),
+            model: this.getModel(),
+            apiKey: this.getApiKey(),
         };
     }
-    return { role: m.role, content: m.content };
-}
 
-/** Request-wire argument shape — measured 2026-11-30 vs local server 0.40.18:
- *  native /api/chat RE-parses echoed assistant tool_calls and REJECTS string
- *  arguments (HTTP 400, body {"error":"Value looks like object, but can't find
- *  closing '}' symbol"}) — the round-trip rides arguments as OBJECTS (research/
- *  ollama-tool-calling §1: arguments:<object>; the streaming fragments are
- *  parsed here, same text the loop already parses at the executor boundary).
- *  A call whose fragments never parsed was rejected at the tool boundary BEFORE
- *  execution; its echo rides the DISCLOSED empty object — a string echo would
- *  re-400 the whole request (policed at f45 V10a/b). */
-function wireArguments(argsJson: string): Record<string, unknown> {
-    try {
-        const parsed = JSON.parse(argsJson);
-        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            return parsed as Record<string, unknown>;
-        }
-    } catch {
-        // malformed class: fall through to the empty-object echo below
-    }
-    return {};
-}
-
-async function readAssistantStream(res: Response, signal?: AbortSignalLike, traceOn: boolean = false): Promise<AssistantTurn | null> {
-    if (!res.body) return null;
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let content = '';
-    let skipped = 0;
-    // OpenAI-chat streaming tool_calls: fragments keyed by index; id and name
-    // ride the first fragment, arguments arrive in pieces (f45 V1/V2 police
-    // the accumulation). index-less name fragments open a new call; index-less
-    // non-name fragments continue the last one.
-    // NATIVE shape (measured 2026-11-30, server 0.40.18, research ollama-tool-calling
-    // §1): the tool call rides ONE whole chunk, no index, with a real id and
-    // arguments as a parsed OBJECT — not OpenAI string fragments. The old
-    // string-only accumulator dropped object args → argumentsJson '' (0b) →
-    // every call rejected malformed-args → 12 rounds to the cap (the live
-    // testing report's face). Both shapes ride: fragments accumulate, a whole
-    // object is kept in argsObj and wins at the seam (the request-wire echo
-    // law, wireArguments: arguments ride as objects).
-    const acc = new Map<number, { id: string | null; name: string; arguments: string; argsObj: Record<string, unknown> | null }>();
-    const order: number[] = [];
-    let positional = 0;
-    const abort = (): boolean => {
-        if (!signal?.aborted) return false;
-        try { reader.cancel(); } catch { /* already closed */ }
-        return true;
-    };
-    try {
-        while (true) {
-            if (abort()) return null;
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() ?? '';
-            for (const line of lines) {
-                const trimmed = line.trim();
-                if (!trimmed) continue;
-                let data: { message?: Record<string, unknown>; done?: boolean };
-                try {
-                    data = JSON.parse(trimmed) as { message?: Record<string, unknown>; done?: boolean };
-                } catch {
-                    skipped++; // malformed stream line — committed tolerance, client.ts:146
-                    continue;
-                }
-                const message = data.message;
-                if (typeof message?.content === 'string') content += message.content;
-                const tcs = message?.tool_calls as unknown as Array<Record<string, unknown>> | undefined;
-                if (tcs) {
-                    for (const tc of tcs) {
-                        const fn = tc.function as Record<string, unknown> | undefined;
-                        let key: number;
-                        if (typeof tc.index === 'number') key = tc.index;
-                        else if (fn && typeof fn.name === 'string' && fn.name !== '') { key = positional++; }
-                        else if (order.length > 0) { key = order[order.length - 1]; }
-                        else { key = positional++; }
-                        const slot = acc.get(key) ?? { id: null, name: '', arguments: '', argsObj: null };
-                        if (typeof tc.id === 'string' && tc.id !== '') slot.id = tc.id;
-                        if (fn && typeof fn.name === 'string') slot.name += String(fn.name);
-                        if (fn && typeof fn.arguments === 'string') slot.arguments += String(fn.arguments);
-                        else if (fn && fn.arguments !== null && typeof fn.arguments === 'object' && !Array.isArray(fn.arguments)) {
-                            slot.argsObj = fn.arguments as Record<string, unknown>;
-                        }
-                        if (!acc.has(key)) { acc.set(key, slot); order.push(key); }
-                    }
-                }
-                if (data.done === true) {
-                    // Ollama's terminal line; committed break shape (client.ts:144).
-                    break;
-                }
-            }
-        }
-    } finally {
-        reader.releaseLock();
-    }
-    if (abort()) return null;
-    const toolCalls = order
-        .map((k) => acc.get(k) as { id: string | null; name: string; arguments: string; argsObj: Record<string, unknown> | null })
-        .filter((a) => a.name !== '')
-        .map((a) => {
-            // object-wins seam: a whole object from the native shape is the
-            // call's truth; string fragments (compat shape) ride when absent;
-            // both ⇒ the object overlays the parsed fragments.
-            if (a.argsObj === null) return { id: a.id, name: a.name, argumentsJson: a.arguments };
-            let merged: Record<string, unknown> = { ...a.argsObj };
-            if (a.arguments !== '') {
-                try {
-                    const frag = JSON.parse(a.arguments);
-                    if (frag !== null && typeof frag === 'object' && !Array.isArray(frag)) {
-                        merged = { ...(frag as Record<string, unknown>), ...a.argsObj };
-                    }
-                } catch { /* partial fragments — the whole object covers the call */ }
-            }
-            return { id: a.id, name: a.name, argumentsJson: JSON.stringify(merged) };
-        });
-    if (traceOn) {
-        laneTrace(`llm done content=${content.length}b skipped=${skipped} toolCalls=${toolCalls.length}`);
-    }
-    return { content: content.length > 0 ? content : null, toolCalls };
+    private getBaseUrl(): string { return this.opts.getBaseUrl?.() ?? this.opts.baseUrl; }
+    private getModel(): string { return this.opts.getModel?.() ?? this.opts.model; }
+    private getProvider(): ProviderKind { return this.opts.getProvider?.() ?? this.opts.provider ?? 'ollama'; }
+    private getApiKey(): string { return this.opts.getApiKey?.() ?? this.opts.apiKey ?? ''; }
+    private getTimeoutMs(): number { return this.opts.getTimeoutMs?.() ?? this.opts.timeoutMs ?? 60000; }
+    private getTraceVerbosity(): boolean { return this.opts.getTraceVerbosity?.() ?? this.opts.traceVerbosity ?? false; }
 }
 
 // ---------- the loop ----------

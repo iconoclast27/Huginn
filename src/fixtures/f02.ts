@@ -69,6 +69,14 @@ function main(): void {
     check('S4 rejects empty chat model', sanitizeSettings({ ollamaChatModel: '' }).ollamaChatModel === DEFAULT_SETTINGS.ollamaChatModel);
     check('S4 rejects empty URL', sanitizeSettings({ ollamaUrl: '' }).ollamaUrl === DEFAULT_SETTINGS.ollamaUrl);
 
+    // S7 — ADR 12 provider kind + apiKey
+    check('S7 default provider is ollama', DEFAULT_SETTINGS.provider === 'ollama');
+    check('S7 preserves ollama provider', sanitizeSettings({ provider: 'ollama' }).provider === 'ollama');
+    check('S7 preserves openai-compat provider', sanitizeSettings({ provider: 'openai-compat' }).provider === 'openai-compat');
+    check('S7 rejects unknown provider', sanitizeSettings({ provider: 'anthropic' as unknown as 'ollama' }).provider === DEFAULT_SETTINGS.provider);
+    check('S7 default apiKey is empty', DEFAULT_SETTINGS.apiKey === '');
+    check('S7 preserves apiKey', sanitizeSettings({ apiKey: 'sk-test' }).apiKey === 'sk-test');
+
     // S6 — approval enum (D-4's law; default ASK is an executor choice, disclosed)
     check('S6 default approval mode is ASK', DEFAULT_SETTINGS.approvalMode === 'ASK');
     check('S6 preserves NEVER', sanitizeSettings({ approvalMode: 'NEVER' }).approvalMode === 'NEVER');

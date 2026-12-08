@@ -16,6 +16,9 @@ export type ReportBackVerbosity = 'minimal' | 'normal' | 'verbose';
  */
 export type ApprovalMode = 'NEVER' | 'ASK' | 'AUTOAPPROVE' | 'YOLO';
 
+/** ADR 12: which chat-provider anatomy the transport speaks. */
+export type ProviderKind = 'ollama' | 'openai-compat';
+
 /** Memory Feedback Loop, Step 8 (2026-11-23): per-kind retrieval budgets and the three
  *  score weights a tester can tune. Names mirror ranker.ts budgets and MemoryWeights.
  *  Conform 2026-11-26: the corrections kind's budgets were dropped with the kind (Dan's D-12). */
@@ -32,6 +35,10 @@ export interface MemorySettings {
 export interface HuginnSettings {
     ollamaUrl: string;
     ollamaChatModel: string;
+    /** ADR 12: provider anatomy the chat transport speaks. */
+    provider: ProviderKind;
+    /** ADR 12: API key for providers that require bearer auth (openai-compat). Ollama-local ignores it. */
+    apiKey: string;
     chatTimeoutMs: number;
     warmupOnFocus: boolean;
     defaultTargetPath: string;
@@ -57,6 +64,8 @@ export interface HuginnSettings {
 export const DEFAULT_SETTINGS: HuginnSettings = {
     ollamaUrl: 'http://localhost:11434',
     ollamaChatModel: 'qwen3.5:4b',
+    provider: 'ollama',
+    apiKey: '',
     chatTimeoutMs: 120000,
     warmupOnFocus: false,
     defaultTargetPath: 'notes/gamma.md',
@@ -86,6 +95,13 @@ export function sanitizeSettings(saved: unknown): HuginnSettings {
     }
     if (typeof s.ollamaChatModel === 'string' && s.ollamaChatModel.length > 0) {
         out.ollamaChatModel = s.ollamaChatModel;
+    }
+    // ADR 12: provider kind; anything unknown falls back to the ruled default.
+    if (s.provider === 'ollama' || s.provider === 'openai-compat') {
+        out.provider = s.provider;
+    }
+    if (typeof s.apiKey === 'string') {
+        out.apiKey = s.apiKey;
     }
     if (typeof s.chatTimeoutMs === 'number' && Number.isFinite(s.chatTimeoutMs) && s.chatTimeoutMs > 0) {
         out.chatTimeoutMs = s.chatTimeoutMs;
