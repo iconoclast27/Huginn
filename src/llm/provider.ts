@@ -30,6 +30,8 @@ export interface ProviderConfig {
 export interface ChatMessage {
     role: 'system' | 'user' | 'assistant';
     content: string;
+    /** ADR 13: base64-encoded image payloads attached to a user message. */
+    images?: string[];
 }
 
 export interface TurnMessage {
@@ -39,6 +41,8 @@ export interface TurnMessage {
     tool_call_id?: string;
     name?: string;
     is_error?: boolean;
+    /** ADR 13: base64-encoded image payloads attached to a user message. */
+    images?: string[];
 }
 
 export interface TurnToolCall {
@@ -80,7 +84,7 @@ export function buildChatRequest(cfg: ProviderConfig, messages: ChatMessage[], s
         headers,
         body: {
             model: cfg.model,
-            messages,
+            messages: messages.map((m) => chatToWire(m, cfg.kind)),
             stream,
         },
     };
@@ -108,6 +112,20 @@ export function buildToolsRequest(
     };
 }
 
+function chatToWire(m: ChatMessage, kind: ProviderKind): Record<string, unknown> {
+    if (kind === 'openai-compat' && m.role === 'user' && (m.images ?? []).length > 0) {
+        const content: Array<{ type: string; text?: string; image_url?: { url: string } }> = [{ type: 'text', text: m.content }];
+        for (const img of m.images ?? []) {
+            content.push({ type: 'image_url', image_url: { url: img } });
+        }
+        return { role: m.role, content };
+    }
+    if (kind === 'ollama' && m.role === 'user' && (m.images ?? []).length > 0) {
+        return { role: m.role, content: m.content, images: m.images };
+    }
+    return { role: m.role, content: m.content };
+}
+
 function turnToWire(m: TurnMessage, kind: ProviderKind): Record<string, unknown> {
     if (m.role === 'tool') {
         const out: Record<string, unknown> = { role: 'tool', tool_call_id: m.tool_call_id ?? '', name: m.name ?? '', content: m.content };
@@ -121,7 +139,9 @@ function turnToWire(m: TurnMessage, kind: ProviderKind): Record<string, unknown>
             tool_calls: m.toolCalls.map((c) => ({ id: c.id ?? '', type: 'function', function: { name: c.name, arguments: wireArguments(c.argumentsJson, kind) } })),
         };
     }
-    return { role: m.role, content: m.content };
+    // By this branch m is not role:'tool' and has no toolCalls, so it is safe to
+    // map through the ChatMessage (non-tool) wire encoder.
+    return chatToWire(m as ChatMessage, kind);
 }
 
 function wireArguments(argsJson: string, kind: ProviderKind): Record<string, unknown> | string {

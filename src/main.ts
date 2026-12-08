@@ -23,6 +23,7 @@ import { ChatController } from './chat/chat.ts';
 import { OllamaToolsClient } from './chat/turn.ts';
 import { ObsidianApprovalGate } from './harness/approval-gate.ts';
 import { createVerbExecutors, createSurfaceRead } from './harness/surface.ts';
+import { resolveImageDataUrl } from './harness/image.ts';
 import { HuginnChatView, HUGINN_CHAT_VIEW_TYPE } from './ui/chat-view.ts';
 
 const MUNINN_PLUGIN_ID = 'muninn';
@@ -258,7 +259,7 @@ export default class HuginnPlugin extends Plugin {
                 // construction): services are built at registerView time (main.ts:85),
                 // before onLayoutReady's awaitMuninnReady assigns the door (main.ts:98) —
                 // a captured value was the H1 smoke's captured null (report.md:16/:35).
-                executors: createVerbExecutors(this.app, () => this.muninnApi ?? this.discoverMuninnApi(), this.settings.webEnabled, this.settings.webSearxngUrl),
+                executors: createVerbExecutors(this.app, () => this.muninnApi ?? this.discoverMuninnApi(), () => this.settings),
                 readCurrent: createSurfaceRead(this.app).readCurrent,
                 getUserMemoryContext: async (scope?: string) => {
                     const ctx = await this.userMemory?.getContext(scope);
@@ -272,6 +273,7 @@ export default class HuginnPlugin extends Plugin {
                 // position (f46); the getter re-renders per send so the
                 // recipe folder watcher's reload applies on the NEXT send.
                 getSkillText: () => renderSkillText(this.recipes),
+                resolveImageAttachment: async (path: string) => resolveImageDataUrl(this.app, path, this.settings.imageByteCap),
             }),
             getSettings,
             getMemory,
@@ -493,6 +495,48 @@ class HuginnSettingTab extends PluginSettingTab {
                 .onChange(async (value) => {
                     this.plugin.settings.webSearxngUrl = value.replace(/\/$/, '');
                     await this.plugin.saveData(this.plugin.settings);
+                }));
+
+        new Setting(containerEl)
+            .setName('Image byte cap')
+            .setDesc('Maximum size (in bytes) for a single vault__readImage call. Larger images are rejected. Default: 5 MB.')
+            .addText((text) => text
+                .setPlaceholder('5242880')
+                .setValue(String(this.plugin.settings.imageByteCap))
+                .onChange(async (value) => {
+                    const n = Number(value);
+                    if (Number.isFinite(n) && n > 0) {
+                        this.plugin.settings.imageByteCap = n;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
+                }));
+
+        new Setting(containerEl)
+            .setName('PDF text page cap')
+            .setDesc('Maximum number of PDF pages vault__readPdfText will process in one call. Default: 50.')
+            .addText((text) => text
+                .setPlaceholder('50')
+                .setValue(String(this.plugin.settings.pdfTextPageCap))
+                .onChange(async (value) => {
+                    const n = Number(value);
+                    if (Number.isInteger(n) && n > 0) {
+                        this.plugin.settings.pdfTextPageCap = n;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
+                }));
+
+        new Setting(containerEl)
+            .setName('PDF text character cap')
+            .setDesc('Maximum characters vault__readPdfText will return in one call. Default: 32000.')
+            .addText((text) => text
+                .setPlaceholder('32000')
+                .setValue(String(this.plugin.settings.pdfTextCharCap))
+                .onChange(async (value) => {
+                    const n = Number(value);
+                    if (Number.isInteger(n) && n > 0) {
+                        this.plugin.settings.pdfTextCharCap = n;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
                 }));
     }
 

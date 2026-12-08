@@ -106,10 +106,14 @@ const KNOWN_VERB_NAMES: string = [...MANIFEST.map((verb) => verb.name)].sort().j
 /** Path-class param slots (choice, disclosed at H-f43): these carry vault paths. */
 const PATH_PARAM_SLOTS = new Set(['path', 'newPath']);
 
-function pathClassForSlot(verb: ManifestVerb, slot: string, args: Record<string, unknown>): 'note' | 'folder' {
+function pathClassForSlot(verb: ManifestVerb, slot: string, args: Record<string, unknown>): 'note' | 'folder' | 'attachment' {
     // ADR 08: folder verbs treat their path/newPath slots as folder-class; untagged verbs default note.
+    // ADR 13: attachment-class verbs (image/PDF reads) resolve paths unchanged.
     if (verb.pathClass === 'folder') {
         return 'folder';
+    }
+    if (verb.pathClass === 'attachment') {
+        return 'attachment';
     }
     // vault__rename is a special case: it can rename notes OR folders. Infer from the
     // source path ending whether this call is about a folder (no trailing .md).
@@ -213,12 +217,13 @@ export function validateToolCall(name: string, args: Record<string, unknown>): T
     // through ui/path-utils (trim, .md append unless anchored); non-path slots
     // resolve UNCHANGED (H-f30's face — path handling never borrows them).
     // ADR 08: folder-class slots resolve UNCHANGED — no .md normalization.
+    // ADR 13: attachment-class slots resolve UNCHANGED — image/PDF paths keep their extensions.
     const resolved: Record<string, unknown> = { ...args };
     for (const key of Object.keys(resolved)) {
         if (PATH_PARAM_SLOTS.has(key) && typeof resolved[key] === 'string') {
             const cls = pathClassForSlot(verb, key, args);
             const raw = (resolved[key] as string).trim();
-            if (cls === 'folder') {
+            if (cls === 'folder' || cls === 'attachment') {
                 resolved[key] = raw;
             } else {
                 resolved[key] = normalizeNotePath(resolved[key] as string);

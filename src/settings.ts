@@ -57,6 +57,12 @@ export interface HuginnSettings {
     webEnabled: boolean;
     /** ADR-02 extension: base URL of the SEARXNG instance for web__searxng. */
     webSearxngUrl: string;
+    /** ADR 13: byte cap for a single image read (5 MB default). */
+    imageByteCap: number;
+    /** ADR 13: maximum PDF pages to extract text from in one call (50 default). */
+    pdfTextPageCap: number;
+    /** ADR 13: maximum characters returned from one PDF text extraction (32 000 default). */
+    pdfTextCharCap: number;
     /** Memory Feedback Loop, Step 8 (2026-11-23, docket addenda 28-31): retrieval budgets and
      *  the three score weights a tester can tune. First cut: defaults ride the ranker and the
      *  kinds; settings merge keeps old saved data valid. UI wiring is a later pass. */
@@ -77,6 +83,9 @@ export const DEFAULT_SETTINGS: HuginnSettings = {
     traceVerbosity: false, // ADR-02: lane trace off (settings knob)
     webEnabled: false, // adr-02: web family off (UI knob, settings home)
     webSearxngUrl: 'http://127.0.0.1:8881', // adr-02: local SEARXNG default
+    imageByteCap: 5 * 1024 * 1024, // ADR 13: 5 MB image cap
+    pdfTextPageCap: 50, // ADR 13: max PDF pages per extraction
+    pdfTextCharCap: 32000, // ADR 13: max PDF characters per extraction
     memory: {
         userEntryBudget: 10,
         userCharBudget: 2000,
@@ -137,6 +146,15 @@ export function sanitizeSettings(saved: unknown): HuginnSettings {
     }
     if (typeof s.webSearxngUrl === 'string' && s.webSearxngUrl.length > 0) {
         out.webSearxngUrl = s.webSearxngUrl.replace(/\/$/, '');
+    }
+    if (typeof s.imageByteCap === 'number' && Number.isFinite(s.imageByteCap) && s.imageByteCap > 0) {
+        out.imageByteCap = s.imageByteCap;
+    }
+    if (typeof s.pdfTextPageCap === 'number' && Number.isInteger(s.pdfTextPageCap) && s.pdfTextPageCap > 0) {
+        out.pdfTextPageCap = s.pdfTextPageCap;
+    }
+    if (typeof s.pdfTextCharCap === 'number' && Number.isInteger(s.pdfTextCharCap) && s.pdfTextCharCap > 0) {
+        out.pdfTextCharCap = s.pdfTextCharCap;
     }
     // Loop Step 8: saved memory settings merge over the defaults field-wise; a missing
     // or malformed sub-object leaves the defaults intact (old saved data must not break).

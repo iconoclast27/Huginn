@@ -105,7 +105,8 @@ function main(): void {
     check('V4 ungated families present', MANIFEST.filter((v) => !v.mutation).map((v) => v.name).sort().join('|') === [
         'command__execute', 'command__list', 'muninn__notesLike',
         'vault__headings', 'vault__links', 'vault__listFolder', 'vault__properties',
-        'vault__readNote', 'vault__searchVault', 'vault__tags',
+        // ADR 13 (2026-12-08): attachment read family lands ungated — reads, not mutations
+        'vault__readImage', 'vault__readNote', 'vault__readPdfText', 'vault__searchVault', 'vault__tags',
         // adr-02 (2026-11-28): the web__ family lands ungated — the ungated set grows with it
         'web__readUrl', 'web__search', 'web__searxng',
     ].join('|'));

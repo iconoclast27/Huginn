@@ -50,11 +50,13 @@ export interface ManifestVerb {
      */
     surface: 'official' | 'core-typings' | 'core-untyped' | 'door' | 'web';
     /**
-     * ADR 08: path-class authority. A verb-manifest entry may carry
-     * `pathClass: 'note' | 'folder'`. Untagged verbs default to `'note'`.
+     * ADR 08 / ADR 13: path-class authority. A verb-manifest entry may carry
+     * `pathClass: 'note' | 'folder' | 'attachment'`. Untagged verbs default to `'note'`.
      * The validator's `.md` normalization applies ONLY to slots of note-class verbs.
+     * Attachment-class verbs (`vault__readImage`, `vault__readPdfText`) resolve paths
+     * unchanged and only enforce vault-rooting / non-empty checks.
      */
-    pathClass?: 'note' | 'folder';
+    pathClass?: 'note' | 'folder' | 'attachment';
 }
 
 export const MANIFEST: readonly ManifestVerb[] = [
@@ -101,6 +103,24 @@ export const MANIFEST: readonly ManifestVerb[] = [
         parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative note path' } }, required: ['path'] },
         mutation: false,
         surface: 'official',
+    },
+
+    // --- Attachment reads: vault binary files sent to vision/text models (ADR 13)
+    {
+        name: 'vault__readImage',
+        description: 'Read an image file from the vault and return a base64 data URL plus dimensions and format. Use this when the user asks about an image, a diagram, a screenshot, or a note that contains images.',
+        parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative path to the image file (png, jpg, gif, webp, bmp)' } }, required: ['path'] },
+        mutation: false,
+        surface: 'official',
+        pathClass: 'attachment',
+    },
+    {
+        name: 'vault__readPdfText',
+        description: 'Extract embedded text from a PDF file in the vault. Use this when the user asks about a PDF that likely has selectable text (reports, papers, exported documents). If the PDF has no extractable text, this tool reports that honestly.',
+        parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative path to the PDF file' } }, required: ['path'] },
+        mutation: false,
+        surface: 'official',
+        pathClass: 'attachment',
     },
 
     // --- Lexical retrieval: Obsidian's OWN file machinery (re-anchored 2026-11-30

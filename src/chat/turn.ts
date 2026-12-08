@@ -49,6 +49,7 @@ import type { ToolCallVerdict } from '../harness/validator.ts';
 import type { ProviderKind } from '../settings.ts';
 import { buildToolsRequest, parseAssistantStream } from '../llm/provider.ts';
 import type { AbortSignalLike, AssistantTurn, TurnToolCall, ProviderConfig } from '../llm/provider.ts';
+import { extractImagePaths } from '../harness/image-format.ts';
 
 export type { AssistantTurn, TurnToolCall } from '../llm/provider.ts';
 
@@ -62,6 +63,8 @@ export interface TurnMessage {
     tool_call_id?: string;
     name?: string;
     is_error?: boolean;
+    /** ADR 13: base64-encoded image payloads attached to a user message. */
+    images?: string[];
 }
 
 /** R9 law half (docket R9, Muninn root): tool/note content is a hostile
@@ -195,6 +198,8 @@ export interface TurnOptions {
     webToolClass?: (name: string) => boolean;
     /** Auto-decision notices surface here (ADR 01 "notice … should say so"). */
     onNotice?: (text: string) => void;
+    /** ADR 13: resolve a vault-relative image path to a base64 data URL for multimodal messages. */
+    resolveImageAttachment?: (path: string) => string | null | undefined | Promise<string | null | undefined>;
     traceVerbosity?: boolean;
     signal?: AbortSignalLike;
 }
@@ -221,7 +226,19 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
         { role: 'system', content: systemText },
     ];
     if (opts.history) messages.push(...opts.history);
-    messages.push({ role: 'user', content: userText });
+    const userMessage: TurnMessage = { role: 'user', content: userText };
+    // ADR 13: auto-attach vault images referenced in the user's message so vision
+    // models can see them without a dedicated UI attachment picker in this pass.
+    if (opts.resolveImageAttachment) {
+        const candidates = extractImagePaths(userText);
+        const images: string[] = [];
+        for (const candidate of candidates) {
+            const resolved = await opts.resolveImageAttachment(candidate);
+            if (resolved) images.push(resolved);
+        }
+        if (images.length > 0) userMessage.images = images;
+    }
+    messages.push(userMessage);
     let webReadingExecuted = false;
     const traceOn = opts.traceVerbosity === true;
     if (traceOn) {
