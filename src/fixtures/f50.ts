@@ -28,7 +28,7 @@ function check(name: string, cond: boolean, detail?: string): void {
 }
 
 class RecordingTurnClient implements TurnLlmClient {
-    calls: Array<{ messages: TurnMessage[]; tools: unknown[]; mode: ApprovalMode; bound: number; trace: boolean }> = [];
+    calls: Array<{ messages: TurnMessage[]; tools: readonly ManifestVerb[]; mode: ApprovalMode; bound: number; trace: boolean }> = [];
 
     async chatTurn(messages: TurnMessage[], tools: readonly ManifestVerb[], _signal?: AbortSignalLike): Promise<AssistantTurn | null> {
         this.calls.push({ messages, tools, mode: 'ASK', bound: 0, trace: false });
