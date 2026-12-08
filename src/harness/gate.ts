@@ -100,8 +100,9 @@ export async function routeThroughGate(
             toolError: {
                 role: 'tool',
                 name,
-                content: `approval mode NEVER: this change from '${name}' was auto-refused — the user was not asked. `
-                    + 'Nothing was applied; the model may apologize, change plan, or stop (telling the user is the model\'s choice).',
+                content: `The '${name}' call was automatically refused. The reason is that the user's approval mode is set to NEVER. ` +
+                    'Nothing was applied. Do not ask the user for permission — this refusal is final for this turn. ' +
+                    'You may stop, or briefly explain that NEVER mode blocked the write.',
                 is_error: true,
             },
         };

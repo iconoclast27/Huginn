@@ -276,8 +276,10 @@ async function main(): Promise<void> {
         const err = outcome.toolError;
         check(err !== undefined && err.role === 'tool' && err.is_error === true
             && err.name === 'vault__write' && err.content.includes('NEVER')
-            && err.content.includes('auto-refused'),
-            `V7: feedback to the model must NAME the auto-refuse and the mode (ruling verbatim) — got ${JSON.stringify(err)}`);
+            && err.content.includes('refused')
+            && err.content.includes('final')
+            && err.content.includes('The reason is'),
+            `V7: feedback to the model must NAME the mode, state the reason, and declare the refusal final — got ${JSON.stringify(err)}`);
         check(applied.length === 0 && files.get('notes/a.md') === 'A body.',
             'V7: an auto-refuse applies nothing');
     }

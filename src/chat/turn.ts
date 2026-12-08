@@ -257,6 +257,13 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
         const calls = turn.toolCalls.map((c, i) => ({ id: c.id ?? `h-call-${round}-${i + 1}`, name: c.name, argumentsJson: c.argumentsJson }));
         messages.push({ role: 'assistant', content: turn.content ?? '', toolCalls: calls });
         for (let i = 0; i < calls.length; i++) {
+            // ADR 11: poll the abort signal between tool calls in the same round,
+            // so STOP ends the turn immediately rather than letting queued calls run.
+            if (opts.signal?.aborted) {
+                if (traceOn) { laneTrace(`end=abort r=${round} mid-call`); }
+                outcome.endedBy = 'abort';
+                return outcome;
+            }
             const call = calls[i];
             let args: Record<string, unknown> | null = null;
             try {
@@ -335,7 +342,11 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
     // §7 law half: the client counts rounds and caps the loop (H-f36: bound
     // rides the settings home; f45 V3 pins DEFAULT_SETTINGS.turnOpBound 12).
     if (traceOn) { laneTrace('end=cap'); }
-    outcome.notices.push(`round cap reached (bound ${opts.turnOpBound}) — the turn stopped calling tools at the client's round budget.`);
+    outcome.notices.push(
+        `The turn reached its round budget (bound: ${opts.turnOpBound}). ` +
+        `No further tool rounds will run in this turn. ` +
+        `Do not claim any operation completed unless a tool result in this conversation says it was applied.`
+    );
     opts.onNotice?.(outcome.notices[outcome.notices.length - 1]);
     return outcome;
 }

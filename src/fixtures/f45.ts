@@ -295,7 +295,7 @@ async function main(): Promise<void> {
         });
         check(outcome.endedBy === 'cap', `V3: bound-exhausted ends the turn — got ${JSON.stringify(outcome.endedBy)}`);
         check(wire.length - wireBefore === 3, `V3: exactly the bound (3) transport requests — got ${wire.length - wireBefore}`);
-        check(capNotices.length === 1 && capNotices[0].includes('cap'), `V3: one cap notice surfaced via onNotice — got ${JSON.stringify(capNotices)}`);
+        check(capNotices.length === 1 && capNotices[0].includes('budget'), `V3: one cap notice surfaced via onNotice — got ${JSON.stringify(capNotices)}`);
         check(outcome.rounds === 3, `V3: rounds counted equal the bound — got ${outcome.rounds}`);
     }
 
@@ -742,6 +742,40 @@ async function main(): Promise<void> {
                 `V11: the native call's echo rides the request wire as the arguments OBJECT — got ${JSON.stringify(echoV11)}`);
             check(idsV11.length === 1 && idsV11[0] === 'v11-call-1',
                 `V11: the native chunk's REAL model id round-trips on the tool result — got ${JSON.stringify(idsV11)}`);
+        }
+
+        // V12 — ADR 11: abort signal polled BETWEEN tool calls in the same round.
+        // The assistant asks for two writes in one response; we abort after the first
+        // executor runs. The second write must NOT execute.
+        {
+            const filesV12 = new Map<string, string>([['notes/a.md', 'A'], ['notes/b.md', 'B']]);
+            const gateV12: ApprovalGate = { approve: async () => ({ approved: true }) };
+            const controllerV12 = new AbortController();
+            let execCount = 0;
+            const executorsV12: Record<string, (a: Record<string, unknown>) => Promise<{ content: string }>> = {
+                'vault__write': async (a: Record<string, unknown>): Promise<{ content: string }> => {
+                    execCount++;
+                    filesV12.set(String(a.path), String(a.content));
+                    if (execCount === 1) controllerV12.abort();
+                    return { content: `wrote ${String(a.path)}` };
+                },
+            };
+            const clientV12 = new OllamaToolsClient({ baseUrl: 'http://canned.invalid:11434', model: 'canned-4b', timeoutMs: 90000 });
+            queueScript(assistantChunks([
+                { id: 'v12-1', name: 'vault__write', args: { path: 'notes/a.md', content: 'A-new' } },
+                { id: 'v12-2', name: 'vault__write', args: { path: 'notes/b.md', content: 'B-new' } },
+            ], null));
+            const outcomeV12 = await runTurn('Write both.', {
+                transport: clientV12, gate: gateV12, executors: executorsV12,
+                policy: { mode: 'ASK' as ApprovalMode }, turnOpBound: DEFAULT_SETTINGS.turnOpBound,
+                systemPrompt: 'You are Huginn.',
+                signal: controllerV12.signal as AbortSignalLike,
+                readCurrent: (path: string): Promise<string | null> => Promise.resolve<string | null>(filesV12.get(path) ?? null),
+            });
+            check(outcomeV12.endedBy === 'abort', `V12: intra-round abort ends the turn — got ${JSON.stringify(outcomeV12.endedBy)}`);
+            check(filesV12.get('notes/a.md') === 'A-new' && filesV12.get('notes/b.md') === 'B',
+                `V12: first write applied, second write aborted before execution — got ${JSON.stringify(Object.fromEntries(filesV12))}`);
+            check(execCount === 1, `V12: exactly one executor ran before abort — got ${execCount}`);
         }
 
     (globalThis as Record<string, unknown>).fetch = realFetch;
