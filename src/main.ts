@@ -258,7 +258,7 @@ export default class HuginnPlugin extends Plugin {
                 // construction): services are built at registerView time (main.ts:85),
                 // before onLayoutReady's awaitMuninnReady assigns the door (main.ts:98) —
                 // a captured value was the H1 smoke's captured null (report.md:16/:35).
-                executors: createVerbExecutors(this.app, () => this.muninnApi ?? this.discoverMuninnApi(), this.settings.webEnabled),
+                executors: createVerbExecutors(this.app, () => this.muninnApi ?? this.discoverMuninnApi(), this.settings.webEnabled, this.settings.webSearxngUrl),
                 readCurrent: createSurfaceRead(this.app).readCurrent,
                 getUserMemoryContext: async (scope?: string) => {
                     const ctx = await this.userMemory?.getContext(scope);
@@ -481,6 +481,17 @@ class HuginnSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.webEnabled)
                 .onChange(async (value) => {
                     this.plugin.settings.webEnabled = value;
+                    await this.plugin.saveData(this.plugin.settings);
+                }));
+
+        new Setting(containerEl)
+            .setName('SEARXNG URL')
+            .setDesc('Base URL of the SEARXNG instance used by web__searxng. Default: http://127.0.0.1:8881')
+            .addText((text) => text
+                .setPlaceholder('http://127.0.0.1:8881')
+                .setValue(this.plugin.settings.webSearxngUrl)
+                .onChange(async (value) => {
+                    this.plugin.settings.webSearxngUrl = value.replace(/\/$/, '');
                     await this.plugin.saveData(this.plugin.settings);
                 }));
     }

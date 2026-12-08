@@ -10,7 +10,7 @@ const context = await esbuild.context({
     format: "cjs",
     target: "es2022",
     platform: "browser",
-    external: ["obsidian", "crypto", "fs", "path", "os", "module", "node:*"],
+    external: ["obsidian", "crypto", "fs", "path", "os", "module", "node:*", "http", "https", "stream", "url", "buffer", "util", "zlib", "net", "tls", "dns", "querystring", "events", "string_decoder"],
     outfile: "main.js",
     sourcemap: prod ? false : "inline",
     minify: prod,

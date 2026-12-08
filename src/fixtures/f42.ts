@@ -107,7 +107,7 @@ function main(): void {
         'vault__headings', 'vault__links', 'vault__listFolder', 'vault__properties',
         'vault__readNote', 'vault__searchVault', 'vault__tags',
         // adr-02 (2026-11-28): the web__ family lands ungated — the ungated set grows with it
-        'web__readUrl', 'web__search',
+        'web__readUrl', 'web__search', 'web__searxng',
     ].join('|'));
 
     // V5
