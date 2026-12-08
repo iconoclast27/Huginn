@@ -21,7 +21,6 @@
     "typescript": "latest"
   },
   "dependencies": {
-    "duck-duck-scrape": "^2.2.7",
     "pdf-parse": "^1.1.1"
   }
 }

@@ -2,18 +2,18 @@
 // Huginn — Web search executors (desktop-only, ADR-02 web__ family)
 // src/harness/web-search.ts
 //
-// Implements `web__search` (DuckDuckGo via duck-duck-scrape) and `web__searxng`
+// Implements `web__search` (DuckDuckGo Lite HTML endpoint) and `web__searxng`
 // (SEARXNG JSON API). Both return DATA in the same shape and ride the R9-delimited
 // tool-result channel; fetched text is never interpolated into instruction positions.
 //
-// Desktop-only: duck-duck-scrape uses Node's HTTP stack (needle). The executor
-// guards itself with an honest tool-error if the Node runtime is absent (mobile).
+// Desktop-only: the plugin is marked `isDesktopOnly` because other parts of the
+// web/read stack use Node-only packages. `web__search` itself uses Obsidian's
+// `requestUrl`, but it still depends on the desktop build.
 // =============================================================================
 
-import { search as ddgSearch, SafeSearchType } from 'duck-duck-scrape';
 import { requestUrl } from 'obsidian';
 import type { RequestUrlResponse } from 'obsidian';
-import { formatWebResults, parseSearxngResults } from './web-search-format.ts';
+import { formatWebResults, parseSearxngResults, parseDdgLiteHtml } from './web-search-format.ts';
 import type { WebSearchResult } from './web-search-format.ts';
 
 export type { WebSearchResult } from './web-search-format.ts';
@@ -22,32 +22,54 @@ export interface SearchUrlRequester {
     (req: { url: string; method: string }): Promise<RequestUrlResponse>;
 }
 
-/** DuckDuckGo web search via duck-duck-scrape (desktop Node runtime required). */
-export async function searchDuckDuckGo(query: string): Promise<{ content: string; isError?: boolean }> {
+/** DuckDuckGo web search via the DuckDuckGo Lite HTML endpoint. */
+export async function searchDuckDuckGo(
+    query: string,
+    requester: SearchUrlRequester = requestUrl,
+): Promise<{ content: string; isError?: boolean }> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+        return { content: 'DuckDuckGo search query was empty.', isError: true };
+    }
     try {
-        const results = await ddgSearch(query, { safeSearch: SafeSearchType.OFF });
-        if (results.noResults || !Array.isArray(results.results) || results.results.length === 0) {
-            return { content: formatWebResults(query, 'DuckDuckGo', []), isError: true };
+        const url = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(trimmed)}`;
+        const response = await requester({ url, method: 'GET' });
+        if (response.status !== 200) {
+            return { content: `DuckDuckGo returned HTTP ${response.status} for '${trimmed}'.`, isError: true };
         }
-        const mapped: WebSearchResult[] = results.results.slice(0, 10).map((r) => ({
-            title: r.title ?? '(no title)',
-            url: r.url ?? '(no url)',
-            snippet: r.description ?? '',
-        }));
-        return { content: formatWebResults(query, 'DuckDuckGo', mapped) };
+        const html = response.text ?? '';
+        if (html.includes('anomaly-modal') || html.includes('DDG.deep.anomalyDetectionBlock')) {
+            return {
+                content: `DuckDuckGo presented a bot challenge for '${trimmed}'. ` +
+                    'Wait a moment and retry, or use web__searxng if configured.',
+                isError: true,
+            };
+        }
+        const mapped: WebSearchResult[] = parseDdgLiteHtml(html);
+        if (mapped.length === 0) {
+            return { content: formatWebResults(trimmed, 'DuckDuckGo', []), isError: true };
+        }
+        return { content: formatWebResults(trimmed, 'DuckDuckGo', mapped) };
     } catch (e) {
         return {
-            content: `web__search (DuckDuckGo) failed: ${(e as Error).message}. ` +
-                'DuckDuckGo search requires the desktop Obsidian runtime.',
+            content: `web__search (DuckDuckGo) failed: ${(e as Error).message}.`,
             isError: true,
         };
     }
 }
 
 /** SEARXNG JSON search via Obsidian requestUrl. */
-export async function searchSearxng(baseUrl: string, query: string, requester: SearchUrlRequester = requestUrl): Promise<{ content: string; isError?: boolean }> {
+export async function searchSearxng(
+    baseUrl: string,
+    query: string,
+    requester: SearchUrlRequester = requestUrl,
+): Promise<{ content: string; isError?: boolean }> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+        return { content: 'SEARXNG search query was empty.', isError: true };
+    }
     const cleanUrl = baseUrl.replace(/\/$/, '');
-    const searchUrl = `${cleanUrl}/search?q=${encodeURIComponent(query)}&format=json`;
+    const searchUrl = `${cleanUrl}/search?q=${encodeURIComponent(trimmed)}&format=json`;
     try {
         const response = await requester({ url: searchUrl, method: 'GET' });
         if (response.status !== 200) {
@@ -55,9 +77,9 @@ export async function searchSearxng(baseUrl: string, query: string, requester: S
         }
         const results = parseSearxngResults(response.json);
         if (results.length === 0) {
-            return { content: formatWebResults(query, 'SEARXNG', []), isError: true };
+            return { content: formatWebResults(trimmed, 'SEARXNG', []), isError: true };
         }
-        return { content: formatWebResults(query, 'SEARXNG', results) };
+        return { content: formatWebResults(trimmed, 'SEARXNG', results) };
     } catch (e) {
         return {
             content: `web__searxng failed: ${(e as Error).message}. Check the SEARXNG URL setting and that the instance is reachable.`,

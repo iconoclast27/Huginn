@@ -5,7 +5,7 @@
 // JSON parsing are machine-testable; the live network faces ride smoke block H8.
 // =============================================================================
 
-import { formatWebResults, parseSearxngResults } from '../harness/web-search-format.ts';
+import { formatWebResults, parseSearxngResults, parseDdgLiteHtml } from '../harness/web-search-format.ts';
 
 let failures = 0;
 function check(condition: boolean, message: string): void {
@@ -60,6 +60,32 @@ function main(): void {
     {
         const parsed = parseSearxngResults({ error: 'bad request' });
         check(parsed.length === 0, `V5: malformed/empty results → empty array — got ${parsed.length}`);
+    }
+
+    // V6 — parseDdgLiteHtml extracts title, decoded URL, and snippet
+    {
+        const html = `
+            <table>
+                <tr><td>1.</td><td><a class='result-link' href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fopencode.ai%2F&amp;rut=abc">OpenCode | The open source coding agent</a></td></tr>
+                <tr><td></td><td class='result-snippet'><b>OpenCode</b> is the open source coding agent that works where you do.</td></tr>
+                <tr><td>2.</td><td><a class='result-link' href="https://github.com/anomalyco/opencode/">GitHub - anomalyco/opencode</a></td></tr>
+                <tr><td></td><td class='result-snippet'>The open source coding agent. Contribute to development.</td></tr>
+            </table>
+        `;
+        const parsed = parseDdgLiteHtml(html);
+        check(parsed.length === 2, `V6: two Lite results extracted — got ${parsed.length}`);
+        check(parsed[0].title === 'OpenCode | The open source coding agent' && parsed[0].url === 'https://opencode.ai/',
+            `V6: first result title/URL decoded — got ${JSON.stringify(parsed[0])}`);
+        check(parsed[0].snippet === 'OpenCode is the open source coding agent that works where you do.',
+            `V6: first snippet tags stripped — got ${JSON.stringify(parsed[0].snippet)}`);
+        check(parsed[1].url === 'https://github.com/anomalyco/opencode/',
+            `V6: direct href used when no uddg — got ${parsed[1].url}`);
+    }
+
+    // V7 — parseDdgLiteHtml tolerates missing/bot-challenge pages
+    {
+        const parsed = parseDdgLiteHtml('<div class="anomaly-modal">bot challenge</div>');
+        check(parsed.length === 0, `V7: no result links on challenge page — got ${parsed.length}`);
     }
 
     console.log(failures === 0 ? '[F51] VERDICT: GREEN' : `[F51] VERDICT: RED — ${failures} failure(s)`);
