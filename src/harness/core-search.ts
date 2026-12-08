@@ -149,6 +149,6 @@ export function notesLikeAnswer(res: SemanticSearchResult, text: string, rawLimi
     const tie = res.tie ? `\nTie disclosure: cut score ${String(res.tie.score)}, ${String(res.tie.atScore)} candidates at it, ${String(res.tie.returnedAtScore)} returned.` : '';
     const bite = res.capBite ? CAP_BITE_CLAUSE : '';
     return clip(
-        `Notes like '${String(text)}' — a SIMILARITY match, NOT a lexical hit; a row marked [STALE] drifted since its last scan (the lane repairs it). Never present the rest as recency or exactness.${bite}\n${lines.join('\n') || 'none'}${tie}`,
+        `Notes like '${String(text)}' — a SIMILARITY match, NOT a lexical hit; a row marked [STALE] drifted since its last scan (the lane repairs it). Never present the rest as recency or exactness. When answering, name the relevant notes with their paths; do not just report a count.${bite}\n${lines.join('\n') || 'none'}${tie}`,
     );
 }

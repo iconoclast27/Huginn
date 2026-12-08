@@ -31,7 +31,7 @@ function check(name: string, cond: boolean, detail?: string): void {
 }
 
 function header(t: string): string {
-    return `Notes like '${t}' — a SIMILARITY match, NOT a lexical hit; a row marked [STALE] drifted since its last scan (the lane repairs it). Never present the rest as recency or exactness.`;
+    return `Notes like '${t}' — a SIMILARITY match, NOT a lexical hit; a row marked [STALE] drifted since its last scan (the lane repairs it). Never present the rest as recency or exactness. When answering, name the relevant notes with their paths; do not just report a count.`;
 }
 
 function hitOne(path: string, title: string, stale: boolean | null): Hit {
