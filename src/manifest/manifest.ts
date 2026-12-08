@@ -247,6 +247,51 @@ export const MANIFEST: readonly ManifestVerb[] = [
         surface: 'official',
         pathClass: 'folder',
     },
+
+    // --- Addressed palette verbs (R21): common Obsidian UI operations with a typed parameter,
+    //     ungated — they only open/focus/reveal; the underlying palette IDs are Obsidian's surface.
+    {
+        name: 'vault__openNote',
+        description: 'Open a vault-relative note and make it the active note in the current leaf. If the note does not exist, report it honestly.',
+        parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative note path, .md' } }, required: ['path'] },
+        mutation: false,
+        surface: 'official',
+    },
+    {
+        name: 'vault__openTagPane',
+        description: 'Open the Tags side pane in Obsidian.',
+        parameters: { type: 'object', properties: {} },
+        mutation: false,
+        surface: 'core-typings',
+    },
+    {
+        name: 'vault__openProperties',
+        description: 'Open the Properties side pane for the current note in Obsidian.',
+        parameters: { type: 'object', properties: {} },
+        mutation: false,
+        surface: 'core-typings',
+    },
+    {
+        name: 'vault__openBacklinks',
+        description: 'Open the Backlinks side pane for the current note in Obsidian.',
+        parameters: { type: 'object', properties: {} },
+        mutation: false,
+        surface: 'core-typings',
+    },
+    {
+        name: 'web__openViewer',
+        description: 'Open the Obsidian Web Viewer. If a URL is provided, the viewer is opened and the URL is offered for the user to navigate to (the underlying palette command has no URL parameter).',
+        parameters: { type: 'object', properties: { url: { type: 'string', description: 'optional absolute http(s) URL to show in the web viewer' } } },
+        mutation: false,
+        surface: 'web',
+    },
+    {
+        name: 'web__saveViewerToVault',
+        description: 'Save the currently displayed Web Viewer page into the vault. The web viewer must already be open.',
+        parameters: { type: 'object', properties: {} },
+        mutation: false,
+        surface: 'web',
+    },
 ];
 
 /**

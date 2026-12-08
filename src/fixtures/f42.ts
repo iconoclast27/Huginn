@@ -102,14 +102,20 @@ function main(): void {
     const gated = MANIFEST.filter((v) => v.mutation).map((v) => v.name).sort();
     check('V3 gated set exact', gated.join('|') === GATED_SET.slice().sort().join('|'),
         `got: ${gated.join('|')}`);
-    check('V4 ungated families present', MANIFEST.filter((v) => !v.mutation).map((v) => v.name).sort().join('|') === [
+    const ungatedActual = MANIFEST.filter((v) => !v.mutation).map((v) => v.name).sort().join('|');
+    const ungatedExpected = [
         'command__execute', 'command__list', 'muninn__notesLike',
         'vault__headings', 'vault__links', 'vault__listFolder', 'vault__properties',
         // ADR 13 (2026-12-08): attachment read family lands ungated — reads, not mutations
         'vault__readImage', 'vault__readNote', 'vault__readPdfText', 'vault__searchVault', 'vault__tags',
         // adr-02 (2026-11-28): the web__ family lands ungated — the ungated set grows with it
         'web__readUrl', 'web__search', 'web__searxng',
-    ].join('|'));
+        // R21 (2026-12-08): addressed palette/UI verbs — open/focus/reveal only, ungated
+        'vault__openBacklinks', 'vault__openNote', 'vault__openProperties', 'vault__openTagPane',
+        'web__openViewer', 'web__saveViewerToVault',
+    ].sort().join('|');
+    check('V4 ungated families present', ungatedActual === ungatedExpected,
+        `got: ${ungatedActual}`);
 
     // V5
     const tools = manifestTools();
@@ -143,11 +149,14 @@ function main(): void {
     check('V8 command verbs flag core-typings',
         surfaceOf('command__execute') === 'core-typings' && surfaceOf('command__list') === 'core-typings');
     check('V8 notesLike flags door', surfaceOf('muninn__notesLike') === 'door');
+    // R21 palette-wrapper verbs are not command__* but still reach the palette surface
+    // (executeCommandById, core-typings); vault__openNote reaches the official workspace API.
+    const PALETTE_WRAPPER_VERBS = ['vault__openTagPane', 'vault__openProperties', 'vault__openBacklinks'];
     check('V8 the rest flag official',
         MANIFEST.every((v) =>
             v.name === 'vault__searchVault' || v.name.startsWith('command__') ||
-            v.name === 'muninn__notesLike' || v.surface === 'official' ||
-            v.surface === 'web'));
+            v.name === 'muninn__notesLike' || PALETTE_WRAPPER_VERBS.includes(v.name) ||
+            v.surface === 'official' || v.surface === 'web'));
 
     // V9 (no second source of semantic truth; no door re-implementation)
     check('V9 no Huginn verb claims semantics',

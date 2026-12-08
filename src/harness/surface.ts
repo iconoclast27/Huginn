@@ -211,6 +211,53 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             : `Palette command '${id}' was not found/not executed by Obsidian (returned false).` };
     };
 
+    // --- addressed palette verbs (R21): typed wrappers over common Obsidian UI commands ---
+    const paletteCommandIds: Record<string, string> = {
+        'vault__openTagPane': 'tag-pane:open',
+        'vault__openProperties': 'properties:open-local',
+        'vault__openBacklinks': 'backlink:open-backlinks',
+        'web__openViewer': 'webviewer:open',
+        'web__saveViewerToVault': 'webviewer:save-to-vault',
+    };
+    const runPalette = (id: string): { content: string; isError?: boolean } => {
+        const commands = (app as unknown as { commands?: { executeCommandById?: (cmd: string) => boolean } }).commands;
+        if (!commands || !commands.executeCommandById) {
+            return { content: 'the palette surface (app.commands) is not reachable in this Obsidian build.', isError: true };
+        }
+        const ran = commands.executeCommandById(id);
+        return { content: ran === true
+            ? `Obsidian command '${id}' executed.`
+            : `Obsidian command '${id}' was not found or did not run (returned false).` };
+    };
+    impls['vault__openNote'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const path = String(a.path);
+        const file = fileAt(path);
+        if (!file) return { content: `no note '${path}' in the vault — cannot make it active.`, isError: true };
+        const leaf = app.workspace.getLeaf(false);
+        await leaf.openFile(file);
+        return { content: `Opened '${path}' as the active note.` };
+    };
+    impls['vault__openTagPane'] = async (_a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        return runPalette(paletteCommandIds['vault__openTagPane']);
+    };
+    impls['vault__openProperties'] = async (_a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        return runPalette(paletteCommandIds['vault__openProperties']);
+    };
+    impls['vault__openBacklinks'] = async (_a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        return runPalette(paletteCommandIds['vault__openBacklinks']);
+    };
+    impls['web__openViewer'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const out = runPalette(paletteCommandIds['web__openViewer']);
+        const url = a.url && typeof a.url === 'string' ? String(a.url).trim() : '';
+        if (url) {
+            return { content: `${out.content} URL to navigate to: ${url}` };
+        }
+        return out;
+    };
+    impls['web__saveViewerToVault'] = async (_a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        return runPalette(paletteCommandIds['web__saveViewerToVault']);
+    };
+
     // --- the door family (the ONLY family with no native verb — D-2) ---
     impls['muninn__notesLike'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         const muninnApi = getMuninnApi();
