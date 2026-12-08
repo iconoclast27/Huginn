@@ -24,7 +24,14 @@ before the word.
 4. **Smoke half owed:** H4 item 1 (folder question answers), H6 item 1, H10 item 3 run again
    after the leg lands; the merged smoke re-earns them at the new seam.
 
-## 2. Evidence this rides on (measured before the word)
+## 2. Conformations (executor's choices, disclosed)
+
+- `pathClass?: 'note' | 'folder'` added to `ManifestVerb` in `src/manifest/manifest.ts`; `vault__listFolder` and `vault__createFolder` tagged `folder`; `vault__rename` left untagged and inferred per call from source-path ending.
+- `src/harness/validator.ts` `pathClassForSlot` consults the manifest tag and the rename source-path ending; folder-class slots resolve unchanged (trim only), note-class slots normalize through `normalizeNotePath`.
+- Machine half: H-f43 V5 extended with folder-verb unchanged cases + rename note/folder cases (RED-first at committed `fc22829` scratch, then GREEN); H-f09 extended with folder-class unchanged cases.
+- Fixture chain 22 × GREEN exit 0, typecheck exit 0 (measured at landing tree).
+
+## 3. Evidence this rides on (measured before the word)
 
 - The blanket rule: `src/harness/validator.ts:107` `PATH_PARAM_SLOTS = new Set(['path','newPath'])`,
   applied to every verb at `:202-205`. `vault__listFolder('Notes')` executed as
@@ -35,7 +42,7 @@ before the word.
   matches the shipped folder-naming reject — the retry of the real name was normalized and killed
   again.
 
-## 3. Refused / parked by this act
+## 4. Refused / parked by this act
 
 - Proposal B (an executor-maintained verb set inside `validator.ts`) refused by the shape word —
   the manifest is the class authority (`gate.ts:20` precedent; H-f42 polices the set).

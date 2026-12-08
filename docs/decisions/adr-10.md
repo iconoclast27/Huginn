@@ -21,4 +21,9 @@ below are the executor's choices, disclosed.
 5. **D-14 survives verbatim:** the rename entry (`renameDiff`'s `(path)` slot) still renders
    `old path → new path`, body-unchanged stated, NO body-diff lines (Ledger §2.2:60; H-f44 V5).
 
-## 2. Implementation queued (no code this act); smoke halves = H3 items 1–3 re-earned after the leg.
+## 2. Conformations (executor's choices, disclosed)
+
+- `renderDiff` in `src/harness/diff.ts` changed to return `DiffRenderEntry[]` (one per `DiffEntry`); rename entries carry `bodyUnchanged: true`; body-change entries carry `oldText`/`newText` strings.
+- `src/ui/approval-modal.ts` renders the entries as two synced columns (`old ‖ new`) using CSS classes `.huginn-diff-old` and `.huginn-diff-new`; `styles.css` colors them with `--background-modifier-error` / `--background-modifier-success` theme vars.
+- Machine half: H-f44 V1/V5 updated to consume the structured array; D-14 rename wording survives verbatim.
+- Fixture chain 22 × GREEN exit 0, typecheck exit 0 (measured at landing tree); smoke halves H3 items 1–3 re-earned after the leg.

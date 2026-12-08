@@ -182,15 +182,22 @@ function main(): void {
         if (typeof call !== 'function') {
             check('V5 resolved paths normalized', false, 'no validateToolCall in committed validator.ts');
         } else {
-            const norm: [string, Record<string, string>, string][] = [
-                ['vault__readNote', { path: 'notes/gamma' }, 'notes/gamma.md'],
-                ['vault__readNote', { path: '  notes/gamma  ' }, 'notes/gamma.md'],
-                ['vault__readNote', { path: 'notes/gamma#heading' }, 'notes/gamma#heading'],
-                ['vault__create', { path: 'notes/new', content: 'c' }, 'notes/new.md'],
+            const norm: [string, Record<string, string>, string, 'path' | 'newPath' | undefined][] = [
+                ['vault__readNote', { path: 'notes/gamma' }, 'notes/gamma.md', 'path'],
+                ['vault__readNote', { path: '  notes/gamma  ' }, 'notes/gamma.md', 'path'],
+                ['vault__readNote', { path: 'notes/gamma#heading' }, 'notes/gamma#heading', 'path'],
+                ['vault__create', { path: 'notes/new', content: 'c' }, 'notes/new.md', 'path'],
+                ['vault__listFolder', { path: 'Notes' }, 'Notes', 'path'],
+                ['vault__createFolder', { path: 'Archive' }, 'Archive', 'path'],
+                ['vault__rename', { path: 'notes/gamma.md', newPath: 'notes/moved' }, 'notes/moved.md', 'newPath'],
+                ['vault__rename', { path: 'Archive', newPath: 'Archive2' }, 'Archive2', 'newPath'],
+                // Note-class rename: source .md stays, destination gets .md when missing.
+                ['vault__rename', { path: 'notes/gamma.md', newPath: 'notes/delta' }, 'notes/delta.md', 'newPath'],
             ];
-            check('V5 resolved paths normalized', norm.every(([name, args, expectPath]) => {
+            check('V5 resolved paths normalized', norm.every(([name, args, expectPath, slot]) => {
                 const verdict = call(name, args);
-                return verdict.ok && typeof verdict.resolved?.path === 'string' && verdict.resolved.path === expectPath;
+                const key = slot ?? 'path';
+                return verdict.ok && typeof verdict.resolved?.[key] === 'string' && verdict.resolved[key] === expectPath;
             }));
         }
     }

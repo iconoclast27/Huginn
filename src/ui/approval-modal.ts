@@ -9,6 +9,7 @@
 import { Modal, Setting, type App } from 'obsidian';
 import type { DiffResult } from '../recipes/types.ts';
 import { renderDiff } from '../harness/diff.ts';
+import type { DiffRenderEntry } from '../harness/diff.ts';
 
 export interface ApprovalRequest {
     recipeName: string;
@@ -66,12 +67,11 @@ export class ApprovalModal extends Modal {
             }
         }
 
-        const diffText = renderDiff(this.request.diff);
-        const pre = contentEl.createEl('pre', {
-            cls: 'huginn-diff',
-            attr: { style: 'white-space: pre-wrap; background: var(--background-secondary); padding: 1em; border-radius: 6px;' },
-        });
-        pre.setText(diffText);
+        const entries = renderDiff(this.request.diff);
+        const diffContainer = contentEl.createEl('div', { cls: 'huginn-diff-container' });
+        for (const entry of entries) {
+            this.renderDiffEntry(diffContainer, entry);
+        }
 
         const buttonRow = contentEl.createDiv({ cls: 'huginn-approval-buttons' });
         buttonRow.style.display = 'flex';
@@ -93,6 +93,27 @@ export class ApprovalModal extends Modal {
                     this.onConfirm(true);
                 });
             });
+    }
+
+    private renderDiffEntry(container: HTMLElement, entry: DiffRenderEntry): void {
+        const row = container.createEl('div', { cls: 'huginn-diff-entry' });
+
+        if (entry.bodyUnchanged) {
+            // D-14 rename: path change is the whole diff; body unchanged stated.
+            const renameEl = row.createEl('div', { cls: 'huginn-diff-rename' });
+            renameEl.createEl('span', { cls: 'huginn-diff-old', text: entry.oldText });
+            renameEl.createEl('span', { cls: 'huginn-diff-arrow', text: ' → ' });
+            renameEl.createEl('span', { cls: 'huginn-diff-new', text: entry.newText });
+            row.createEl('div', { cls: 'huginn-diff-body-unchanged', text: 'body unchanged.' });
+            return;
+        }
+
+        if (entry.path) {
+            row.createEl('div', { cls: 'huginn-diff-path', text: `--- ${entry.path}` });
+        }
+        const cols = row.createEl('div', { cls: 'huginn-diff-columns' });
+        cols.createEl('div', { cls: 'huginn-diff-column huginn-diff-old', text: entry.oldText });
+        cols.createEl('div', { cls: 'huginn-diff-column huginn-diff-new', text: entry.newText });
     }
 
     private renderReasonView(contentEl: HTMLElement): void {

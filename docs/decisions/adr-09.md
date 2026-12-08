@@ -23,9 +23,20 @@ This ADR is never edited after acceptance; conformations below are the executor'
    DOM itself is tsx-unloadable — same smoke-owed footing as adr-06/adr-07: the runnable rows are
    schedule H3 items 7–9, H4 item 3, H7 item 4, H8 item 1, re-earned after the legs land.
 
-## 2. Faces this unblocks (all implementation queued, this act authored NO code)
+## 2. Faces this unblocks
 
 - Approval-mode settings row (face RULED open by Dan 2026-12-01: *"We will need that face opened."* —
   the H1 smoke's H3 items 7–9 *"Not available in settings, why is this not built out?"*).
 - Turn-op-bound row (H4 item 3, same gap); model-selector dropdown (N4, disposition RULED 2026-12-08
   option B — see docket R12's dated conform); trace knob's live ride (H7 item 4 honest re-anchor).
+
+## 3. Conformations (executor's choices, disclosed)
+
+- `ChatControllerOptions` gained `getApprovalMode`, `getTurnOpBound`, `getTraceVerbosity` getters;
+  `src/chat/chat.ts` consults them per send, falling back to the static fields for test fixtures.
+- `src/main.ts` settings tab added approval-mode dropdown and turn-op-bound number row; the trace
+  toggle already existed and now rides the getter channel.
+- Machine half: new H-f50 fixture verifies ChatController consumes the getters across two sends
+  with changed values.
+- Fixture chain 22 × GREEN exit 0, typecheck exit 0 (measured at landing tree); smoke halves
+  H3 items 7–9, H4 item 3, H7 item 4 re-earned after the leg.

@@ -122,3 +122,60 @@
     flex-shrink: 0;
     min-width: 64px;
 }
+
+/* ADR 10 — approval modal side-by-side diff */
+.huginn-diff-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 1em 0;
+}
+
+.huginn-diff-entry {
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.huginn-diff-path {
+    padding: 4px 8px;
+    background-color: var(--background-secondary);
+    font-size: 0.85em;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.huginn-diff-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.huginn-diff-column {
+    padding: 8px;
+    white-space: pre-wrap;
+    font-family: var(--font-monospace);
+    font-size: 0.9em;
+    overflow-x: auto;
+}
+
+.huginn-diff-column.huginn-diff-old {
+    background-color: var(--background-modifier-error);
+    color: var(--text-error);
+    border-right: 1px solid var(--background-modifier-border);
+}
+
+.huginn-diff-column.huginn-diff-new {
+    background-color: var(--background-modifier-success);
+    color: var(--text-success);
+}
+
+.huginn-diff-rename {
+    padding: 8px;
+    background-color: var(--background-secondary);
+}
+
+.huginn-diff-body-unchanged {
+    padding: 4px 8px;
+    font-size: 0.85em;
+    opacity: 0.8;
+    border-top: 1px solid var(--background-modifier-border);
+}

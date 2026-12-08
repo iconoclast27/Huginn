@@ -231,6 +231,13 @@ export class HuginnChatView extends ItemView {
             console.log('[Huginn chat] Stop clicked; aborting in-flight request.');
             this.abortController.abort();
             ApprovalModal.closeActive();
+            // ADR 11: STOP ends the turn and re-arms the surface immediately in
+            // the same session. Null the controller before setLoading so the
+            // button reverts to 'Send'; the original sendMessage finally will run
+            // idempotently when the abort propagates.
+            this.abortController = null;
+            this.setLoading(false);
+            this.appendMessage('assistant', '[Stopped]');
             return;
         }
 

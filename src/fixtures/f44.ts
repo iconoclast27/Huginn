@@ -122,7 +122,8 @@ async function main(): Promise<void> {
         check(Array.isArray(parsed.changes) && parsed.changes.length >= 1,
             'V1: diffText must parse as DiffResult with at least one change (H-f04 shape law)');
         // H-f25 machine half: what the modal will render must not be empty.
-        check(diffMod.renderDiff(parsed) !== 'No changes.',
+        const v1Rendered = diffMod.renderDiff(parsed);
+        check(v1Rendered.length > 0 && v1Rendered.some((e) => e.newText !== 'No changes.'),
             'V1: renderDiff of the request diff must show the change (H-f25 half; modal leg rides H3 smoke)');
         check(request.targetPath === 'notes/gamma.md',
             `V1: targetPath must carry the resolved .md-normalized path — got ${JSON.stringify(request.targetPath)}`);
@@ -221,12 +222,11 @@ async function main(): Promise<void> {
         const parsed = JSON.parse(request.diffText) as DiffResult;
         check(parsed.changes.length === 1, `V5: rename diff is ONE entry (Ledger :60 "that is the whole diff") — got ${parsed.changes.length}`);
         const rendered = diffMod.renderDiff(parsed);
-        const lines = rendered.split('\n');
-        check(lines.some((l) => l.includes('notes/a.md') && l.includes('→') && l.includes('notes/b.md')),
-            `V5: render must show old path → new path (D-14 verbatim) — got ${JSON.stringify(rendered)}`);
-        check(lines.some((l) => l.includes('body unchanged')),
-            `V5: body-unchanged must be STATED (D-14 verbatim) — got ${JSON.stringify(rendered)}`);
-        check(!rendered.includes('old:') && !rendered.includes('new:'),
+        check(rendered.length === 1, `V5: rename diff is ONE entry — got ${rendered.length}`);
+        const renameEntry = rendered[0];
+        check(renameEntry.bodyUnchanged === true && renameEntry.oldText === 'notes/a.md' && renameEntry.newText === 'notes/b.md',
+            `V5: render must show old path → new path (D-14 verbatim) — got ${JSON.stringify(renameEntry)}`);
+        check(!renameEntry.oldText.includes('old:') && !renameEntry.newText.includes('new:'),
             'V5: body-diff entries never ride a rename diff');
         check(request.targetPath === 'notes/b.md',
             `V5: a rename targets its NEW path — got ${JSON.stringify(request.targetPath)}`);

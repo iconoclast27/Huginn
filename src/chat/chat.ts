@@ -38,12 +38,6 @@ import type { TurnLlmClient, TurnMessage, TurnOutcome, TurnExecutor } from '../c
 import type { ApprovalGate } from '../harness/approval-gate.ts';
 import type { ApprovalPolicy } from '../harness/gate.ts';
 
-export interface ChatSession {
-    messages: ChatMessage[];
-    activeNotePath: string | null;
-    activeNoteContent: string | null;
-}
-
 export interface ChatControllerOptions {
     app: App;
     /** Single-shot transport — ONLY the summarizeChat face now (the memory arc). */
@@ -76,6 +70,16 @@ export interface ChatControllerOptions {
      *  so edited skills apply on the NEXT send. Empty or absent → no block,
      *  honest absence, never a fabricated header (f46 V6). */
     getSkillText?: () => Promise<string> | string;
+    /** ADR 09: live getters consumed per send, overriding the static fallback values. */
+    getApprovalMode?: () => ApprovalMode;
+    getTurnOpBound?: () => number;
+    getTraceVerbosity?: () => boolean;
+}
+
+export interface ChatSession {
+    messages: ChatMessage[];
+    activeNotePath: string | null;
+    activeNoteContent: string | null;
 }
 
 /** Response-length guidance keyed by the user's Report-back verbosity setting.
@@ -135,9 +139,9 @@ export class ChatController {
             transport: this.opts.turnClient,
             gate: this.opts.gate,
             executors: this.opts.executors,
-            policy: { mode: this.opts.approvalMode ?? 'ASK' } as ApprovalPolicy,
-            turnOpBound: this.opts.turnOpBound ?? 12,
-            traceVerbosity: this.opts.traceVerbosity === true,
+            policy: { mode: this.getApprovalMode() } as ApprovalPolicy,
+            turnOpBound: this.getTurnOpBound(),
+            traceVerbosity: this.getTraceVerbosity(),
             systemPrompt,
             history,
             readCurrent: this.opts.readCurrent,
@@ -199,6 +203,19 @@ export class ChatController {
         const file = this.opts.app.workspace.getActiveFile();
         if (!file || typeof file !== 'object' || !('path' in file)) return null;
         return String(file.path);
+    }
+
+    private getApprovalMode(): ApprovalMode {
+        return this.opts.getApprovalMode?.() ?? this.opts.approvalMode ?? 'ASK';
+    }
+
+    private getTurnOpBound(): number {
+        const v = this.opts.getTurnOpBound?.() ?? this.opts.turnOpBound ?? 12;
+        return Number.isInteger(v) && v > 0 ? v : 12;
+    }
+
+    private getTraceVerbosity(): boolean {
+        return this.opts.getTraceVerbosity?.() ?? this.opts.traceVerbosity ?? false;
     }
 
     private async buildSystemPrompt(path: string | null): Promise<string> {

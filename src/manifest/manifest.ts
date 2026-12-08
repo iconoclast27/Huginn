@@ -49,6 +49,12 @@ export interface ManifestVerb {
      * requestUrl, SEARXNG/Tavily later acts).
      */
     surface: 'official' | 'core-typings' | 'core-untyped' | 'door' | 'web';
+    /**
+     * ADR 08: path-class authority. A verb-manifest entry may carry
+     * `pathClass: 'note' | 'folder'`. Untagged verbs default to `'note'`.
+     * The validator's `.md` normalization applies ONLY to slots of note-class verbs.
+     */
+    pathClass?: 'note' | 'folder';
 }
 
 export const MANIFEST: readonly ManifestVerb[] = [
@@ -59,6 +65,7 @@ export const MANIFEST: readonly ManifestVerb[] = [
         parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative folder path' } }, required: ['path'] },
         mutation: false,
         surface: 'official',
+        pathClass: 'folder',
     },
     {
         name: 'vault__readNote',
@@ -195,10 +202,11 @@ export const MANIFEST: readonly ManifestVerb[] = [
     },
     {
         name: 'vault__rename',
-        description: 'Rename a note from one vault-relative path to another (both .md). Gated: a rename\'s whole diff is its path change — old path -> new path shows at the modal.',
-        parameters: { type: 'object', properties: { path: { type: 'string', description: 'existing vault-relative note path' }, newPath: { type: 'string', description: 'new vault-relative note path, .md' } }, required: ['path', 'newPath'] },
+        description: 'Rename a vault item from one path to another. If the item is a note, both paths end .md; if a folder, neither path ends .md. Gated: a note rename\'s whole diff is its path change — old path -> new path shows at the modal.',
+        parameters: { type: 'object', properties: { path: { type: 'string', description: 'existing vault-relative path' }, newPath: { type: 'string', description: 'new vault-relative path' } }, required: ['path', 'newPath'] },
         mutation: true,
         surface: 'official',
+        // ADR 08: rename is NOT globally folder-class; class is inferred per call from the source path.
     },
     {
         name: 'vault__createFolder',
@@ -206,6 +214,7 @@ export const MANIFEST: readonly ManifestVerb[] = [
         parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative folder path' } }, required: ['path'] },
         mutation: true,
         surface: 'official',
+        pathClass: 'folder',
     },
 ];
 

@@ -22,4 +22,12 @@ executor's choices, disclosed.
    fixture-policeable at its seam; the DOM re-arm is smoke-owed (adr-06/07/09 footing) — H3 item
    5 and H4 item 4 re-earned after the leg lands.
 
-## 2. Implementation queued; this act authored no code.
+## 2. Conformations (executor's choices, disclosed)
+
+- `src/ui/chat-view.ts`: when the Send button acts as Stop, the click now aborts the in-flight
+  controller, closes the active approval modal, nulls `abortController`, sets loading false (so the
+  button immediately reverts to "Send"), and appends a `[Stopped]` assistant line.
+- The original `sendMessage` promise is allowed to finish in the background; its `finally` is
+  idempotent and does not re-wedge the surface.
+- Fixture chain 22 × GREEN exit 0, typecheck exit 0 (measured at landing tree); smoke halves
+  H3 item 5 and H4 item 4 re-earned after the leg.

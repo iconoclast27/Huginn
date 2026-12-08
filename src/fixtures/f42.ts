@@ -154,6 +154,11 @@ function main(): void {
     check('V9 no muninn__ verb for reached families',
         muninn.every((n) => !/path|folder|tag|link|heading|lexical|search|read|write/.test(n.slice(7))));
 
+    // V10 — ADR 08 pathClass authority: folder verbs are tagged; rename is special (untagged, inferred per call).
+    check('V10 listFolder tagged folder', MANIFEST.some((v) => v.name === 'vault__listFolder' && v.pathClass === 'folder'));
+    check('V10 createFolder tagged folder', MANIFEST.some((v) => v.name === 'vault__createFolder' && v.pathClass === 'folder'));
+    check('V10 rename untagged (per-call inference)', MANIFEST.some((v) => v.name === 'vault__rename' && v.pathClass === undefined));
+
     console.log(
         failures === 0
             ? '[F42] VERDICT: GREEN'

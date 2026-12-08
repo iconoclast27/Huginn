@@ -106,6 +106,20 @@ const KNOWN_VERB_NAMES: string = [...MANIFEST.map((verb) => verb.name)].sort().j
 /** Path-class param slots (choice, disclosed at H-f43): these carry vault paths. */
 const PATH_PARAM_SLOTS = new Set(['path', 'newPath']);
 
+function pathClassForSlot(verb: ManifestVerb, slot: string, args: Record<string, unknown>): 'note' | 'folder' {
+    // ADR 08: folder verbs treat their path/newPath slots as folder-class; untagged verbs default note.
+    if (verb.pathClass === 'folder') {
+        return 'folder';
+    }
+    // vault__rename is a special case: it can rename notes OR folders. Infer from the
+    // source path ending whether this call is about a folder (no trailing .md).
+    if (verb.name === 'vault__rename' && (slot === 'path' || slot === 'newPath')) {
+        const srcPath = typeof args.path === 'string' ? (args.path as string).trim() : '';
+        return srcPath.endsWith('.md') ? 'note' : 'folder';
+    }
+    return 'note';
+}
+
 export interface ToolErrorEnvelope {
     role: 'tool';
     /** The offending name — even unknown — so a model mid-plan maps the error to its call. */
@@ -198,10 +212,17 @@ export function validateToolCall(name: string, args: Record<string, unknown>): T
     // Resolution point (H-f09 contract at this seam): path-class slots normalize
     // through ui/path-utils (trim, .md append unless anchored); non-path slots
     // resolve UNCHANGED (H-f30's face — path handling never borrows them).
+    // ADR 08: folder-class slots resolve UNCHANGED — no .md normalization.
     const resolved: Record<string, unknown> = { ...args };
     for (const key of Object.keys(resolved)) {
         if (PATH_PARAM_SLOTS.has(key) && typeof resolved[key] === 'string') {
-            resolved[key] = normalizeNotePath(resolved[key] as string);
+            const cls = pathClassForSlot(verb, key, args);
+            const raw = (resolved[key] as string).trim();
+            if (cls === 'folder') {
+                resolved[key] = raw;
+            } else {
+                resolved[key] = normalizeNotePath(resolved[key] as string);
+            }
         }
     }
     return { ok: true, resolved, mutation: verb.mutation };

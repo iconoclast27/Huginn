@@ -250,9 +250,9 @@ export default class HuginnPlugin extends Plugin {
                     getTimeoutMs: () => this.settings.chatTimeoutMs,
                     getTraceVerbosity: () => this.settings.traceVerbosity,
                 }),
-                approvalMode: this.settings.approvalMode,
-                turnOpBound: this.settings.turnOpBound,
-                traceVerbosity: this.settings.traceVerbosity,
+                getApprovalMode: () => this.settings.approvalMode,
+                getTurnOpBound: () => this.settings.turnOpBound,
+                getTraceVerbosity: () => this.settings.traceVerbosity,
                 gate: new ObsidianApprovalGate(this.app),
                 // The door rides LIVE (a getter, never this.muninnApi's value at
                 // construction): services are built at registerView time (main.ts:85),
@@ -410,6 +410,37 @@ class HuginnSettingTab extends PluginSettingTab {
                     const n = Number(value);
                     if (Number.isFinite(n) && n > 0) {
                         this.plugin.settings.chatTimeoutMs = n;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
+                }));
+
+        new Setting(containerEl)
+            .setName('Approval mode')
+            .setDesc('How write-family tool calls are handled. NEVER auto-refuses; ASK opens the approval modal; AUTOAPPROVE auto-approves unless an external-reading call was executed this turn; YOLO auto-approves everything.')
+            .addDropdown((dropdown) => dropdown
+                .addOption('NEVER', 'NEVER — auto-refuse writes')
+                .addOption('ASK', 'ASK — prompt me each time')
+                .addOption('AUTOAPPROVE', 'AUTOAPPROVE — auto-approve, downgrade after web reads')
+                .addOption('YOLO', 'YOLO — auto-approve everything')
+                .setValue(this.plugin.settings.approvalMode)
+                .onChange(async (value) => {
+                    const v = value as import('./settings.ts').ApprovalMode;
+                    if (v === 'NEVER' || v === 'ASK' || v === 'AUTOAPPROVE' || v === 'YOLO') {
+                        this.plugin.settings.approvalMode = v;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
+                }));
+
+        new Setting(containerEl)
+            .setName('Turn operation bound')
+            .setDesc('Maximum tool rounds the model may run in a single turn. Lower values stop runaway loops sooner.')
+            .addText((text) => text
+                .setPlaceholder('12')
+                .setValue(String(this.plugin.settings.turnOpBound))
+                .onChange(async (value) => {
+                    const n = Number(value);
+                    if (Number.isInteger(n) && n > 0) {
+                        this.plugin.settings.turnOpBound = n;
                         await this.plugin.saveData(this.plugin.settings);
                     }
                 }));

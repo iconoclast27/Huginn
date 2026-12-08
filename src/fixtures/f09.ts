@@ -70,13 +70,36 @@ function main(): void {
                 console.log(`[F09] PASS: ${verb}(${JSON.stringify(args)}) -> ${JSON.stringify(got)}`);
             }
         }
-        // rename's newPath slot resolves too (path-class both slots)
-        const rn = call('vault__rename', { path: 'notes/gamma', newPath: 'notes/delta' });
+        // rename's newPath slot resolves too (path-class both slots); source .md = note rename.
+        const rn = call('vault__rename', { path: 'notes/gamma.md', newPath: 'notes/delta' });
         if (rn.ok && rn.resolved?.path === 'notes/gamma.md' && rn.resolved?.newPath === 'notes/delta.md') {
-            console.log('[F09] PASS: vault__rename both path slots resolved');
+            console.log('[F09] PASS: vault__rename note slots resolved');
         } else {
             failures++;
-            console.log('[F09] RED: vault__rename path slots not both resolved');
+            console.log(`[F09] RED: vault__rename note slots = ${JSON.stringify(rn.resolved)}`);
+        }
+
+        // ADR 08: folder-class verbs/leave folder-rename paths unchanged.
+        const list = call('vault__listFolder', { path: 'Notes' });
+        if (list.ok && list.resolved?.path === 'Notes') {
+            console.log('[F09] PASS: vault__listFolder path unchanged');
+        } else {
+            failures++;
+            console.log(`[F09] RED: vault__listFolder path = ${JSON.stringify(list.resolved?.path)}`);
+        }
+        const createF = call('vault__createFolder', { path: 'Archive' });
+        if (createF.ok && createF.resolved?.path === 'Archive') {
+            console.log('[F09] PASS: vault__createFolder path unchanged');
+        } else {
+            failures++;
+            console.log(`[F09] RED: vault__createFolder path = ${JSON.stringify(createF.resolved?.path)}`);
+        }
+        const rnFolder = call('vault__rename', { path: 'Archive', newPath: 'Archive2' });
+        if (rnFolder.ok && rnFolder.resolved?.path === 'Archive' && rnFolder.resolved?.newPath === 'Archive2') {
+            console.log('[F09] PASS: vault__rename folder slots unchanged');
+        } else {
+            failures++;
+            console.log(`[F09] RED: vault__rename folder slots = ${JSON.stringify(rnFolder.resolved)}`);
         }
     }
 
