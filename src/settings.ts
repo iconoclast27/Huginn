@@ -59,6 +59,9 @@ export interface HuginnSettings {
     webSearxngUrl: string;
     /** ADR 13: byte cap for a single image read (5 MB default). */
     imageByteCap: number;
+    /** ADR 13: longest edge cap for a single image read (1024 px default).
+     *  Larger images are scaled down proportionally before being sent to the model. */
+    imageMaxDimension: number;
     /** ADR 13: maximum PDF pages to extract text from in one call (50 default). */
     pdfTextPageCap: number;
     /** ADR 13: maximum characters returned from one PDF text extraction (32 000 default). */
@@ -90,10 +93,11 @@ export const DEFAULT_SETTINGS: HuginnSettings = {
     webEnabled: false, // adr-02: web family off (UI knob, settings home)
     webSearxngUrl: 'http://127.0.0.1:8881', // adr-02: local SEARXNG default
     imageByteCap: 5 * 1024 * 1024, // ADR 13: 5 MB image cap
+    imageMaxDimension: 1024, // ADR 13: longest edge cap; resize larger images before encoding
     pdfTextPageCap: 50, // ADR 13: max PDF pages per extraction
     pdfTextCharCap: 32000, // ADR 13: max PDF characters per extraction
     pdfRenderPageCap: 20, // ADR 13 extension: max PDF pages rendered to images per call
-    pdfRenderScale: 2.0, // ADR 13 extension: default PDF render scale
+    pdfRenderScale: 1.0, // ADR 13 extension: default PDF render scale
     knowledgeFolder: 'Knowledge/', // ADR 14: atomic notes live under Knowledge/{Topic}/
     memory: {
         userEntryBudget: 10,
@@ -158,6 +162,9 @@ export function sanitizeSettings(saved: unknown): HuginnSettings {
     }
     if (typeof s.imageByteCap === 'number' && Number.isFinite(s.imageByteCap) && s.imageByteCap > 0) {
         out.imageByteCap = s.imageByteCap;
+    }
+    if (typeof s.imageMaxDimension === 'number' && Number.isInteger(s.imageMaxDimension) && s.imageMaxDimension >= 0) {
+        out.imageMaxDimension = s.imageMaxDimension;
     }
     if (typeof s.pdfTextPageCap === 'number' && Number.isInteger(s.pdfTextPageCap) && s.pdfTextPageCap > 0) {
         out.pdfTextPageCap = s.pdfTextPageCap;

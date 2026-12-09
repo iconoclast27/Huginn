@@ -330,7 +330,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
     // --- attachment reads: vault binary files sent to vision/text models (ADR 13)
     impls['vault__readImage'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         const settings = getSettings();
-        return readImage(app, String(a.path), settings.imageByteCap ?? 5 * 1024 * 1024);
+        return readImage(app, String(a.path), settings.imageByteCap ?? 5 * 1024 * 1024, settings.imageMaxDimension ?? 1024);
     };
     impls['vault__readPdfText'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         const settings = getSettings();

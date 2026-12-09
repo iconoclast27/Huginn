@@ -39,7 +39,7 @@ function main(): void {
 
     // V2 — settings defaults
     check('V2 default pdfRenderPageCap is 20', DEFAULT_SETTINGS.pdfRenderPageCap === 20);
-    check('V2 default pdfRenderScale is 2.0', DEFAULT_SETTINGS.pdfRenderScale === 2.0);
+    check('V2 default pdfRenderScale is 1.0', DEFAULT_SETTINGS.pdfRenderScale === 1.0);
 
     // V3 — validator resolves targetFolder unchanged (folder class) and path attachment-class
     const verdict = validateToolCall('vault__pdfToImages', { path: 'Scans/report.pdf', targetFolder: 'Clippings/report-pdf' });

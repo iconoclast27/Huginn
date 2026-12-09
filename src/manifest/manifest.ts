@@ -108,7 +108,7 @@ export const MANIFEST: readonly ManifestVerb[] = [
     // --- Attachment reads: vault binary files sent to vision/text models (ADR 13)
     {
         name: 'vault__readImage',
-        description: 'Read an image file from the vault and return a base64 data URL plus dimensions and format. Use this when the user asks about an image, a diagram, a screenshot, or a note that contains images.',
+        description: 'Read an image file from the vault and return a base64 data URL plus dimensions and format. Use this when the user asks about an image, a diagram, a screenshot, or a note that contains images. The image is resized to the configured max dimension before being sent to the model.',
         parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative path to the image file (png, jpg, gif, webp, bmp)' } }, required: ['path'] },
         mutation: false,
         surface: 'official',

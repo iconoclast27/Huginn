@@ -58,6 +58,10 @@ function main(): void {
         sanitizeSettings({ warmupOnFocus: true }).warmupOnFocus === true);
     check('S3 preserves default target path',
         sanitizeSettings({ defaultTargetPath: 'notes/alpha.md' }).defaultTargetPath === 'notes/alpha.md');
+    check('S3 preserves image byte cap',
+        sanitizeSettings({ imageByteCap: 2 * 1024 * 1024 }).imageByteCap === 2 * 1024 * 1024);
+    check('S3 preserves image max dimension',
+        sanitizeSettings({ imageMaxDimension: 512 }).imageMaxDimension === 512);
     check('S3 preserves verbose report-back verbosity',
         sanitizeSettings({ reportBackVerbosity: 'verbose' }).reportBackVerbosity === 'verbose');
     check('S3 preserves normal report-back verbosity',
@@ -68,6 +72,8 @@ function main(): void {
     check('S4 accepts numeric string timeout', sanitizeSettings({ chatTimeoutMs: '1000' as unknown as number }).chatTimeoutMs === 1000);
     check('S4 rejects empty chat model', sanitizeSettings({ ollamaChatModel: '' }).ollamaChatModel === DEFAULT_SETTINGS.ollamaChatModel);
     check('S4 rejects empty URL', sanitizeSettings({ ollamaUrl: '' }).ollamaUrl === DEFAULT_SETTINGS.ollamaUrl);
+    check('S4 rejects negative image max dimension', sanitizeSettings({ imageMaxDimension: -1 }).imageMaxDimension === DEFAULT_SETTINGS.imageMaxDimension);
+    check('S4 preserves zero image max dimension (resizing disabled)', sanitizeSettings({ imageMaxDimension: 0 }).imageMaxDimension === 0);
 
     // S7 — ADR 12 provider kind + apiKey
     check('S7 default provider is ollama', DEFAULT_SETTINGS.provider === 'ollama');

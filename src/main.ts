@@ -273,7 +273,7 @@ export default class HuginnPlugin extends Plugin {
                 // position (f46); the getter re-renders per send so the
                 // recipe folder watcher's reload applies on the NEXT send.
                 getSkillText: () => renderSkillText(this.recipes),
-                resolveImageAttachment: async (path: string) => resolveImageDataUrl(this.app, path, this.settings.imageByteCap),
+                resolveImageAttachment: async (path: string) => resolveImageDataUrl(this.app, path, this.settings.imageByteCap, this.settings.imageMaxDimension),
             }),
             getSettings,
             getMemory,
@@ -518,6 +518,20 @@ class HuginnSettingTab extends PluginSettingTab {
                     const n = Number(value);
                     if (Number.isFinite(n) && n > 0) {
                         this.plugin.settings.imageByteCap = n;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
+                }));
+
+        new Setting(containerEl)
+            .setName('Image max dimension')
+            .setDesc('Longest edge (in pixels) for images sent to the model. Larger images are scaled down proportionally. Set to 0 to disable resizing. Default: 1024.')
+            .addText((text) => text
+                .setPlaceholder('1024')
+                .setValue(String(this.plugin.settings.imageMaxDimension))
+                .onChange(async (value) => {
+                    const n = Number(value);
+                    if (Number.isInteger(n) && n >= 0) {
+                        this.plugin.settings.imageMaxDimension = n;
                         await this.plugin.saveData(this.plugin.settings);
                     }
                 }));
