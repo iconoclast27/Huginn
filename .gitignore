@@ -133,3 +133,7 @@ dist
 # durable facts live in tracked docs. Identical in both repo roots.
 AGENTS.md
 docs/AGENTS/
+
+# OpenCode V2 local permission config — untracked by design; rules proposed by the
+# executor, Dan's word owed before this becomes tracked law.
+opencode.jsonc
