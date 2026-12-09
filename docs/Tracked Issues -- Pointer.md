@@ -6,7 +6,7 @@ in Huginn go on that docket and stay there until investigated. Huginn keeps no i
 
 ## R25 (2026-12-09)
 
-Knowledge research feature — implementation landed in Huginn; fixes applied 2026-12-09 for parent-folder creation (`Huginn/src/harness/vault-helpers.ts` + `surface.ts`), the write-phase "No changes." diff (`Huginn/src/harness/gate.ts`), and model denial of the tool (strengthened teach text in `chat.ts`, `bundled.ts`/`knowledge-research.md`, and `manifest.ts`). New fixtures `H-f57`/`H-f58`; machine line 30 × GREEN exit 0 + `npm run typecheck` exit 0. Smoke-owed.
+Knowledge research feature — implementation landed in Huginn; fixes applied 2026-12-09 and shipped in 0.1.0-test.17 for parent-folder creation (`Huginn/src/harness/vault-helpers.ts` + `surface.ts`), the write-phase "No changes." diff (`Huginn/src/harness/gate.ts`), and model denial of the tool (strengthened teach text in `chat.ts`, `bundled.ts`/`knowledge-research.md` `# Skill Hint`, and `manifest.ts`). Model still hallucinated a "not a manifest mutation" block for phase:"plan"; fixed in `src/chat/turn.ts` so `not-gated` is treated as approval and the plan call executes. New fixtures `H-f57`/`H-f58`; machine line 31 × GREEN exit 0 + `npm run typecheck` exit 0. Smoke-owed.
 
 ## R26 (2026-12-09)
 
@@ -22,4 +22,4 @@ Chat interface frame visual polish — design task. New open finding in canonica
 
 ## R29 (2026-12-09)
 
-Scanned / image-only PDFs have no vision fallback. Fix landed 2026-12-09, shipped in 0.1.0-test.14, amended to use Obsidian's own `loadPdfJs()` API via `app.vault.getResourcePath(file)` and `canvas.toBlob()`, with `imageMaxDimension` resizing (default 1024 px) and `pdfRenderScale` lowered to 1.0 to bound context cost. New gated mutation `vault__pdfToImages` renders PDF pages to PNGs in a user-chosen vault folder; 20-page cap, settings-tab rows, gate diff, validator `targetFolder` slot, and system prompt teach text. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+Scanned / image-only PDFs have no vision fallback. Fix landed 2026-12-09, shipped in 0.1.0-test.14, amended 2026-12-09/10 to use Obsidian's own `loadPdfJs()` API via `app.vault.getResourcePath(file)` and `canvas.toBlob()`, with `imageMaxDimension` resizing (default 1024 px), `pdfRenderScale` lowered to 1.0, and system prompt compacted in test.17 (skill text 9 KB → 1.6 KB). New gated mutation `vault__pdfToImages` renders PDF pages to PNGs in a user-chosen vault folder; 20-page cap, settings-tab rows, gate diff, validator `targetFolder` slot, and system prompt teach text. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.

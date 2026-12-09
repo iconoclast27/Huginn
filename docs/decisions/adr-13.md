@@ -101,7 +101,7 @@ Added to `HuginnSettings` and the settings tab:
 - `pdfTextPageCap: number` — default `50`. Maximum PDF pages to process in one call.
 - `pdfTextCharCap: number` — default `32 000`. Maximum characters returned from one PDF text extraction.
 
-Resizing settings (`imageMaxDimension`, `imageQuality`, `maxImagesPerTurn`) were proposed but **not implemented in this pass** except `imageMaxDimension`, which was added in the 2026-12-09 addendum to bound vision-model context usage. The byte cap and max-dimension cap work together: an image is decoded, proportionally scaled down so its longest edge does not exceed `imageMaxDimension`, then re-encoded before being sent to the model. The byte cap is applied after resizing. Set `imageMaxDimension` to `0` to disable resizing.
+Resizing settings (`imageMaxDimension`, `imageQuality`, `maxImagesPerTurn`) were proposed but **not implemented in this pass** except `imageMaxDimension`, which was added in the 2026-12-09 addendum to bound vision-model context usage. The byte cap and max-dimension cap work together: an image is decoded, proportionally scaled down so its longest edge does not exceed `imageMaxDimension`, then re-encoded before being sent to the model. The byte cap is applied after resizing. Set `imageMaxDimension` to `0` to disable resizing. The 2026-12-10 addendum added compact `# Skill Hint` sections to bundled recipes, shrinking the system prompt by ~82% (skill text ~9 KB → ~1.6 KB) so image payloads have more headroom.
 
 ### 4.3 UI in first pass
 
