@@ -146,3 +146,38 @@ No drag-and-drop or attachment picker in the first pass. The user types a vault-
 4. Add fixtures f52–f55, update f42, re-anchor chain.
 5. Smoke with a local vision model (e.g. Ollama `llava` or `bakllava`) and an OpenAI-compat vision endpoint if available; test PDF text extraction with a text-native PDF.
 6. Later act: `vault__readPdfPage` for scanned/image PDFs.
+
+---
+
+## Dated addendum 2026-12-09 — Scanned / image-only PDF fallback (`vault__pdfToImages`)
+
+**Ruled:** Dan's chat act "Accepted as proposed with following alterations: 20 page cap. vault_PdfToImages is shorter but still specific, so we can use that."
+
+This addendum extends §3.1 with a third attachment-class verb:
+
+### `vault__pdfToImages(path, targetFolder, pages?, scale?)`
+
+- Render pages of a PDF file to PNG images saved in a user-chosen vault folder (`targetFolder`).
+- Uses the same bundled pdf.js v1.10.100 that ships inside `pdf-parse`; fully local, no CDN, no extra dependency.
+- Default render scale `2.0`; default page cap `20` per call (`pdfRenderPageCap` setting).
+- This is a **write** verb: it creates image files in the vault, so it routes through the approval gate with a descriptive diff naming the source PDF and target folder.
+- After rendering, the model calls `vault__readImage` on the saved PNG paths so a vision-capable model can read them.
+
+### Updated teach text
+
+`vault__readPdfText` now tells the user the PDF may be scanned/image-only and suggests `vault__pdfToImages` followed by `vault__readImage`.
+
+### Settings extension
+
+- `pdfRenderPageCap: number` — default `20`.
+- `pdfRenderScale: number` — default `2.0`.
+
+### New fixtures
+
+- **f59** — `vault__pdfToImages` manifest shape, gate diff, validator folder-class handling, and default settings.
+
+### Out of scope / unchanged
+
+- No automatic silent fallback: the model asks the user and the user names the destination folder.
+- No OCR library; vision-model reading is the fallback.
+- No cleanup of rendered PNGs — they live in the user-chosen folder for the user to manage.
