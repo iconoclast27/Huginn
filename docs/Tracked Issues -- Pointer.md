@@ -11,3 +11,7 @@ Knowledge research feature — implementation landed in Huginn; fixes applied 20
 ## R26 (2026-12-09)
 
 Chat scroll position resets on click inside the chat frame. New open finding in canonical docket; implementation not yet started. Likely cause in `Huginn/src/ui/chat-view.ts` DOM reconciliation. Smoke-owed.
+
+## R27 (2026-12-09)
+
+Chat interface frame visual polish — design task. New open finding in canonical docket; target style must be ruled before CSS/DOM implementation in `Huginn/src/ui/chat-view.ts` and `Huginn/styles.css`. Smoke-owed.
