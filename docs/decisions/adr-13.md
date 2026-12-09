@@ -158,7 +158,7 @@ This addendum extends §3.1 with a third attachment-class verb:
 ### `vault__pdfToImages(path, targetFolder, pages?, scale?)`
 
 - Render pages of a PDF file to PNG images saved in a user-chosen vault folder (`targetFolder`).
-- Uses the same bundled pdf.js v1.10.100 that ships inside `pdf-parse`; fully local, no CDN, no extra dependency.
+- Uses **Obsidian's own `loadPdfJs()`** (the same pdf.js that drives the built-in PDF viewer), loaded via `app.vault.getResourcePath(file)`; fully local, no CDN, no extra dependency.
 - Default render scale `2.0`; default page cap `20` per call (`pdfRenderPageCap` setting).
 - This is a **write** verb: it creates image files in the vault, so it routes through the approval gate with a descriptive diff naming the source PDF and target folder.
 - After rendering, the model calls `vault__readImage` on the saved PNG paths so a vision-capable model can read them.
