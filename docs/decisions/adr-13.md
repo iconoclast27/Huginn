@@ -58,7 +58,7 @@ The manifest adds `pathClass: 'attachment'` for `vault__readImage` and `vault__r
 
 The chat system prompt carries two new guidelines:
 
-> "Images: if the user asks about an image, diagram, screenshot, or a note containing an image path, call `vault__readImage` on the vault-relative image path. Image files must have a supported extension (png, jpg, jpeg, gif, webp, bmp)."
+> "Images: if the user asks about an image, diagram, screenshot, or a note containing an image path, call `vault__readImage` on the vault-relative image path. Images are resized before sending if they exceed the configured max dimension. Read one image per turn when context is tight."
 > "PDFs: if the user asks about a PDF, first try `vault__readPdfText` to extract embedded text. If the PDF has no extractable text, report that it may be scanned or image-only and ask the user before trying other approaches."
 
 The existing tool-data stance line (tool results are delimited data) survives unchanged because image/PDF captions are text data.
@@ -68,7 +68,7 @@ The existing tool-data stance line (tool results are delimited data) survives un
 ```ts
 {
     name: 'vault__readImage',
-    description: 'Read an image file from the vault and return a base64-encoded data URL plus its dimensions and format. Use this when the user asks about an image, a diagram, a screenshot, or a note that contains images.',
+    description: 'Read an image file from the vault and return a base64-encoded data URL plus its dimensions and format. Use this when the user asks about an image, a diagram, a screenshot, or a note that contains images. The image is resized to the configured max dimension before being sent to the model.',
     parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative path to the image file (png, jpg, gif, webp, bmp)' } }, required: ['path'] },
     mutation: false,
     surface: 'official',
@@ -101,7 +101,7 @@ Added to `HuginnSettings` and the settings tab:
 - `pdfTextPageCap: number` — default `50`. Maximum PDF pages to process in one call.
 - `pdfTextCharCap: number` — default `32 000`. Maximum characters returned from one PDF text extraction.
 
-Resizing settings (`imageMaxDimension`, `imageQuality`, `maxImagesPerTurn`) were proposed but **not implemented in this pass**. The byte cap replaces per-dimension resizing and keeps the plugin distribution-friendly (single `main.js`, no native image-processing binary). Revisit if vision-model cost or context limits require it.
+Resizing settings (`imageMaxDimension`, `imageQuality`, `maxImagesPerTurn`) were proposed but **not implemented in this pass** except `imageMaxDimension`, which was added in the 2026-12-09 addendum to bound vision-model context usage. The byte cap and max-dimension cap work together: an image is decoded, proportionally scaled down so its longest edge does not exceed `imageMaxDimension`, then re-encoded before being sent to the model. The byte cap is applied after resizing. Set `imageMaxDimension` to `0` to disable resizing.
 
 ### 4.3 UI in first pass
 
@@ -169,8 +169,9 @@ This addendum extends §3.1 with a third attachment-class verb:
 
 ### Settings extension
 
+- `imageMaxDimension: number` — default `1024`. Longest edge cap for images sent to the model; larger images are scaled down proportionally. Set to `0` to disable.
 - `pdfRenderPageCap: number` — default `20`.
-- `pdfRenderScale: number` — default `2.0`.
+- `pdfRenderScale: number` — default `1.0` (lowered from `2.0` to keep rendered PDF page context cost conservative).
 
 ### New fixtures
 
