@@ -10,7 +10,7 @@ Knowledge research feature — implementation landed in Huginn; fixes applied 20
 
 ## R26 (2026-12-09)
 
-Chat scroll position resets on click inside the chat frame. Fix landed 2026-12-09: `Huginn/src/ui/chat-view.ts` `applySessionToDom()` now preserves `messagesContainer.scrollTop` across full message-container re-renders. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+Chat scroll position resets on click inside the chat frame. Fix landed 2026-12-09, shipped in 0.1.0-test.14: `Huginn/src/ui/chat-view.ts` `applySessionToDom()` now preserves `messagesContainer.scrollTop` across full message-container re-renders. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
 
 ## R27 (2026-12-09)
 
@@ -18,8 +18,8 @@ Chat interface frame visual polish — design task. New open finding in canonica
 
 ## R28 (2026-12-09)
 
-`vault__readPdfText` fails in Obsidian because `pdf-parse` v1.1.1 tries to read its internal test file on import. Fix landed 2026-12-09: import the inner parser directly from `pdf-parse/lib/pdf-parse.js` and install a local-only `require.ensure` shim so the bundled pdf.js fake worker resolves the already-bundled worker module instead of requiring a `workerSrc`/CDN. No extra assets, no network. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+`vault__readPdfText` fails in Obsidian because `pdf-parse` v1.1.1 tries to read its internal test file on import. Fix landed 2026-12-09, shipped in 0.1.0-test.14: import the inner parser directly from `pdf-parse/lib/pdf-parse.js` and install a local-only `require.ensure` shim so the bundled pdf.js fake worker resolves the already-bundled worker module instead of requiring a `workerSrc`/CDN. No extra assets, no network. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
 
 ## R29 (2026-12-09)
 
-Scanned / image-only PDFs have no vision fallback. Fix landed 2026-12-09: new gated mutation `vault__pdfToImages` renders PDF pages to PNGs in a user-chosen vault folder using the bundled pdf.js; 20-page cap, default scale 2.0, settings-tab rows, gate diff, validator `targetFolder` slot, and system prompt teach text. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+Scanned / image-only PDFs have no vision fallback. Fix landed 2026-12-09, shipped in 0.1.0-test.14: new gated mutation `vault__pdfToImages` renders PDF pages to PNGs in a user-chosen vault folder using the bundled pdf.js; 20-page cap, default scale 2.0, settings-tab rows, gate diff, validator `targetFolder` slot, and system prompt teach text. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
