@@ -5,7 +5,7 @@
 // JSON parsing are machine-testable; the live network faces ride smoke block H8.
 // =============================================================================
 
-import { formatWebResults, parseSearxngResults, parseDdgLiteHtml } from '../harness/web-search-format.ts';
+import { formatWebResults, parseSearxngResults, parseDdgLiteHtml, htmlToPlainText } from '../harness/web-search-format.ts';
 
 let failures = 0;
 function check(condition: boolean, message: string): void {
@@ -86,6 +86,31 @@ function main(): void {
     {
         const parsed = parseDdgLiteHtml('<div class="anomaly-modal">bot challenge</div>');
         check(parsed.length === 0, `V7: no result links on challenge page — got ${parsed.length}`);
+    }
+
+    // V8 — htmlToPlainText strips scripts/styles/nav/footer and decodes entities
+    {
+        const html = `
+            <html><head><style>body{color:red}</style></head><body>
+            <nav><a href="/">Home</a></nav>
+            <article>
+                <h1>Hello \u0026amp; welcome</h1>
+                <p>This is the <strong>first</strong> paragraph.</p>
+                <script>alert('ignore me');</script>
+                <p>Second paragraph with \u0026#x27;quotes\u0026#x27;.</p>
+            </article>
+            <footer>Footer text</footer>
+            </body></html>
+        `;
+        const plain = htmlToPlainText(html);
+        check(!plain.includes('<script') && !plain.includes('alert('),
+            `V8: script blocks removed — got ${JSON.stringify(plain)}`);
+        check(!plain.includes('Footer text') && !plain.includes('Home'),
+            `V8: nav/footer removed — got ${JSON.stringify(plain)}`);
+        check(plain.includes('Hello \u0026 welcome'),
+            `V8: HTML entities decoded — got ${JSON.stringify(plain)}`);
+        check(plain.includes('first paragraph') && plain.includes('Second paragraph'),
+            `V8: article text preserved — got ${JSON.stringify(plain)}`);
     }
 
     console.log(failures === 0 ? '[F51] VERDICT: GREEN' : `[F51] VERDICT: RED — ${failures} failure(s)`);

@@ -38,6 +38,39 @@ function cleanSnippet(html: string): string {
     return decodeBasicEntities(html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).trim();
 }
 
+const BLOCK_TAGS = new Set([
+    'address', 'article', 'aside', 'blockquote', 'canvas', 'dd', 'div', 'dl', 'dt', 'fieldset',
+    'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr',
+    'li', 'main', 'nav', 'noscript', 'ol', 'p', 'pre', 'section', 'table', 'td', 'tfoot', 'th',
+    'thead', 'tr', 'ul', 'br',
+]);
+
+/** Convert fetched page HTML into readable plain text for the LLM.
+ *  Removes scripts/styles, decodes entities, and puts block tags on their own lines. */
+export function htmlToPlainText(html: string): string {
+    // Drop <script>, <style>, <nav>, <footer>, <aside>, and comment blocks first.
+    let text = html
+        .replace(/<!--[\s\S]*?-->/gi, ' ')
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, ' ')
+        .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, ' ')
+        .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, ' ');
+
+    // Put block-level tags on new lines before stripping remaining tags.
+    text = text.replace(/<\/?(\w+)\b[^>]*>/gi, (_, tag: string) => {
+        const lower = tag.toLowerCase();
+        if (BLOCK_TAGS.has(lower)) return '\n';
+        return ' ';
+    });
+
+    return decodeBasicEntities(text)
+        .replace(/\r\n?/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/[ \t]+/g, ' ')
+        .trim();
+}
+
 /** Parse DuckDuckGo Lite HTML into the shared result shape. */
 export function parseDdgLiteHtml(html: string): WebSearchResult[] {
     const results: WebSearchResult[] = [];
