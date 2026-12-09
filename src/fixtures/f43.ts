@@ -86,6 +86,7 @@ function wellFormedArgs(verb: ManifestVerbShim): Record<string, unknown> {
         text: 'notes like this',
         id: 'daily-notes:show-today',
         url: 'https://example.invalid', // adr-02 (2026-11-28): web__readUrl's well-formed slot
+        targetFolder: 'Clippings/render',
         // ADR 14: knowledge verbs
         topic: 'topic',
         title: 'title',

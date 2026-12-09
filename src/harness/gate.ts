@@ -78,6 +78,23 @@ export function buildApprovalRequest(
         };
     }
 
+    // ADR 13 extension: vault__pdfToImages is a file-creating mutation but has no
+    // oldContent/newContent pair, so the generic diff would show "No changes."
+    // Build a descriptive diff naming the source PDF and target folder.
+    if (name === 'vault__pdfToImages') {
+        const pdfPath = String(resolved.path ?? '');
+        const folder = String(resolved.targetFolder ?? '');
+        const pageList = Array.isArray(resolved.pages) && resolved.pages.length > 0
+            ? resolved.pages.join(', ')
+            : 'up to 20 pages';
+        return {
+            diffText: JSON.stringify({ changes: [{ path: '', oldValue: '', newValue: `Render ${pageList} of '${pdfPath}' to PNG images in '${folder}/'` }] }),
+            output: resolved,
+            recipeName: name,
+            targetPath: folder || undefined,
+        };
+    }
+
     // D-14 (Ledger §2.2:60): the rename's diff is its whole path change — data-
     // driven from the manifest slot ('newPath' exists exactly for vault__rename,
     // measured: manifest.ts:168), no verb-name literal.

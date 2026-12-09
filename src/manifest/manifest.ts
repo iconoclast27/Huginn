@@ -116,9 +116,26 @@ export const MANIFEST: readonly ManifestVerb[] = [
     },
     {
         name: 'vault__readPdfText',
-        description: 'Extract embedded text from a PDF file in the vault. Use this when the user asks about a PDF that likely has selectable text (reports, papers, exported documents). If the PDF has no extractable text, this tool reports that honestly.',
+        description: 'Extract embedded text from a PDF file in the vault. Use this when the user asks about a PDF that likely has selectable text (reports, papers, exported documents). If the PDF has no extractable text, this tool reports that honestly and suggests calling vault__pdfToImages to render pages as PNGs for a vision model.',
         parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative path to the PDF file' } }, required: ['path'] },
         mutation: false,
+        surface: 'official',
+        pathClass: 'attachment',
+    },
+    {
+        name: 'vault__pdfToImages',
+        description: 'Render pages of a PDF file to PNG images in a vault folder so a vision-capable model can read them. Use this when vault__readPdfText reports the PDF is image-only or scanned. The user must specify the destination folder. Call vault__readImage on the saved paths afterwards.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'vault-relative path to the PDF file' },
+                targetFolder: { type: 'string', description: 'vault-relative folder where PNGs will be saved (created if missing)' },
+                pages: { type: 'array', description: 'optional page numbers to render (1-indexed); omit to render pages 1..20' },
+                scale: { type: 'number', description: 'render scale factor (default 2.0); higher = sharper but larger files' },
+            },
+            required: ['path', 'targetFolder'],
+        },
+        mutation: true,
         surface: 'official',
         pathClass: 'attachment',
     },

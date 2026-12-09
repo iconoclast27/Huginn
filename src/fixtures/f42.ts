@@ -82,6 +82,8 @@ const GATED_SET = [
     'vault__delete',
     'vault__rename',
     'vault__createFolder',
+    // ADR 13 extension: PDF page rendering creates image files in the vault
+    'vault__pdfToImages',
     // ADR 14: knowledge mutations
     'knowledge__add',
     'knowledge__research',
@@ -111,6 +113,8 @@ function main(): void {
         'vault__headings', 'vault__links', 'vault__listFolder', 'vault__properties',
         // ADR 13 (2026-12-08): attachment read family lands ungated — reads, not mutations
         'vault__readImage', 'vault__readNote', 'vault__readPdfText', 'vault__searchVault', 'vault__tags',
+        // ADR 13 extension: PDF-to-images is a mutation, not a read
+        // (it is listed in GATED_SET, not here)
         // adr-02 (2026-11-28): the web__ family lands ungated — the ungated set grows with it
         'web__readUrl', 'web__search', 'web__searxng',
         // R21 (2026-12-08): addressed palette/UI verbs — open/focus/reveal only, ungated

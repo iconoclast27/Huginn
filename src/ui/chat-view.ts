@@ -230,12 +230,22 @@ export class HuginnChatView extends ItemView {
             this.contextEl.createEl('small', { text: 'No active note open.' });
         }
 
+        // R26: preserve scroll position when the DOM is rebuilt. Obsidian may
+        // refresh the view state on focus/click/selection inside the chat frame,
+        // and a full re-render would otherwise jump the message list to the top.
+        // Live-streaming and stop-state updates are unaffected: callers that want
+        // the bottom (send, remember) call scrollToBottom() after this method.
+        const hadMessages = this.session.messages.some((m) => m.role !== 'system');
+        const savedScrollTop = this.messagesContainer.scrollTop;
         this.messagesContainer.empty();
         for (const message of this.session.messages) {
             // System messages provide context to the LLM but are not rendered as bubbles.
             if (message.role !== 'system') {
                 this.renderMessage(message.role, message.content);
             }
+        }
+        if (hadMessages && this.messagesContainer.scrollHeight > this.messagesContainer.clientHeight) {
+            this.messagesContainer.scrollTop = savedScrollTop;
         }
     }
 

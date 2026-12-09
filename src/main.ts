@@ -549,6 +549,34 @@ class HuginnSettingTab extends PluginSettingTab {
                         await this.plugin.saveData(this.plugin.settings);
                     }
                 }));
+
+        new Setting(containerEl)
+            .setName('PDF render page cap')
+            .setDesc('Maximum number of PDF pages vault__pdfToImages will render in one call. Default: 20.')
+            .addText((text) => text
+                .setPlaceholder('20')
+                .setValue(String(this.plugin.settings.pdfRenderPageCap))
+                .onChange(async (value) => {
+                    const n = Number(value);
+                    if (Number.isInteger(n) && n > 0) {
+                        this.plugin.settings.pdfRenderPageCap = n;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
+                }));
+
+        new Setting(containerEl)
+            .setName('PDF render scale')
+            .setDesc('Default canvas scale for vault__pdfToImages. Higher = sharper but larger PNGs. Default: 2.0.')
+            .addText((text) => text
+                .setPlaceholder('2.0')
+                .setValue(String(this.plugin.settings.pdfRenderScale))
+                .onChange(async (value) => {
+                    const n = Number(value);
+                    if (Number.isFinite(n) && n > 0) {
+                        this.plugin.settings.pdfRenderScale = n;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }
+                }));
     }
 
     private async populateModelDropdown(dropdown: DropdownComponent | null): Promise<void> {

@@ -104,7 +104,7 @@ const VERBS_BY_NAME: Record<string, ManifestVerb> = Object.fromEntries(
 const KNOWN_VERB_NAMES: string = [...MANIFEST.map((verb) => verb.name)].sort().join(', ');
 
 /** Path-class param slots (choice, disclosed at H-f43): these carry vault paths. */
-const PATH_PARAM_SLOTS = new Set(['path', 'newPath']);
+const PATH_PARAM_SLOTS = new Set(['path', 'newPath', 'targetFolder']);
 
 function pathClassForSlot(verb: ManifestVerb, slot: string, args: Record<string, unknown>): 'note' | 'folder' | 'attachment' {
     // ADR 08: folder verbs treat their path/newPath slots as folder-class; untagged verbs default note.
@@ -114,6 +114,11 @@ function pathClassForSlot(verb: ManifestVerb, slot: string, args: Record<string,
     }
     if (verb.pathClass === 'attachment') {
         return 'attachment';
+    }
+    // vault__pdfToImages targetFolder slot is a folder path, even though the verb
+    // as a whole is attachment-class (the source PDF path is attachment-class).
+    if (verb.name === 'vault__pdfToImages' && slot === 'targetFolder') {
+        return 'folder';
     }
     // vault__rename is a special case: it can rename notes OR folders. Infer from the
     // source path ending whether this call is about a folder (no trailing .md).

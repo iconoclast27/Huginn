@@ -40,6 +40,7 @@ import { searchVaultImpl, notesLikeAnswer } from './core-search.ts';
 import { searchDuckDuckGo, searchSearxng } from './web-search.ts';
 import { readImage } from './image.ts';
 import { readPdfText } from './pdf.ts';
+import { renderPdfToImages } from './pdf-render.ts';
 import { ensureParentFolders } from './vault-helpers.ts';
 import { normalizeKnowledgeFolder, buildAtomicNotePath, buildAtomicNoteFrontmatter, buildAtomicNoteBody } from './knowledge-helpers.ts';
 import type { VaultReader } from './obsidian-vault.ts';
@@ -334,6 +335,16 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
     impls['vault__readPdfText'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         const settings = getSettings();
         return readPdfText(app, String(a.path), settings.pdfTextPageCap ?? 50, settings.pdfTextCharCap ?? 32000);
+    };
+    impls['vault__pdfToImages'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const settings = getSettings();
+        return renderPdfToImages(app, {
+            path: String(a.path),
+            targetFolder: String(a.targetFolder),
+            pages: Array.isArray(a.pages) ? a.pages.filter((n): n is number => typeof n === 'number' && Number.isInteger(n)) : undefined,
+            scale: typeof a.scale === 'number' && a.scale > 0 ? a.scale : (settings.pdfRenderScale ?? 2),
+            pageCap: settings.pdfRenderPageCap ?? 20,
+        });
     };
 
     // --- writes: reached ONLY after the gate router approved (D-4) ---

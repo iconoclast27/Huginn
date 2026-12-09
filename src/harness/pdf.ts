@@ -58,12 +58,80 @@ export async function readPdfText(
     }
 }
 
+/**
+ * pdf-parse ships with an old pdf.js (v1.10.100) that loads its fake worker
+ * through `require.ensure([], cb => cb(require('./pdf.worker.js').WorkerMessageHandler))`
+ * when `window` exists. Obsidian's renderer has `window` and a `require`, but esbuild's
+ * bundled `require` does not expose `ensure`. Without the shim, pdf.js falls back to
+ * injecting a `<script src="???">` tag and throws because no `workerSrc` is configured.
+ *
+ * The shim makes `require.ensure` call the callback asynchronously, which lets pdf.js
+ * resolve the worker module that is already bundled in `main.js`. No network, no extra
+ * assets, no CDN.
+ */
+function installRequireEnsureShim(): void {
+    const shim = (_modules: unknown[], callback: () => void): void => {
+        if (typeof setImmediate !== 'undefined') {
+            setImmediate(callback);
+        } else {
+            setTimeout(callback, 0);
+        }
+    };
+    // Mutate the global require used by the bundled pdf.js if it lacks ensure.
+    const globalReq = (globalThis as typeof globalThis & { require?: { ensure?: unknown } }).require;
+    if (globalReq && typeof globalReq.ensure !== 'function') {
+        globalReq.ensure = shim;
+    }
+    // Also cover the local esbuild require in case it is a distinct object.
+    const localReq = require as { ensure?: unknown };
+    if (typeof localReq.ensure !== 'function') {
+        localReq.ensure = shim;
+    }
+}
+
+export interface PdfJsApi {
+    getDocument(data: Uint8Array | ArrayBuffer): { promise: Promise<PdfDocumentProxy> };
+    disableWorker: boolean;
+}
+
+export interface PdfDocumentProxy {
+    numPages: number;
+    getPage(pageNumber: number): Promise<PdfPageProxy>;
+    destroy(): Promise<void>;
+}
+
+export interface PdfPageProxy {
+    getViewport(options: { scale: number }): PdfViewport;
+    render(options: { canvasContext: CanvasRenderingContext2D; viewport: PdfViewport }): { promise: Promise<void> };
+}
+
+export interface PdfViewport {
+    width: number;
+    height: number;
+}
+
+let pdfjsCache: PdfJsApi | null = null;
+
+export async function loadPdfjs(): Promise<PdfJsApi> {
+    if (pdfjsCache) return pdfjsCache;
+    installRequireEnsureShim();
+    // pdf-parse v1.1.1 bundles pdf.js v1.10.100. We import the build directly
+    // so we can use its rendering API for scanned/image-only PDFs.
+    const mod = await import('pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js');
+    const pdfjs = (mod as unknown as { PDFJS: PdfJsApi }).PDFJS;
+    // Avoid the cross-origin worker problem in Obsidian/Electron.
+    pdfjs.disableWorker = true;
+    pdfjsCache = pdfjs;
+    return pdfjs;
+}
+
 async function loadPdfParse(): Promise<(buffer: Buffer) => Promise<PdfParseData>> {
     try {
         // pdf-parse v1.1.1's index.js has a debug block that tries to read
         // './test/data/05-versions-space.pdf' when module.parent is undefined,
         // which fires on ES-module/bundled import. Import the inner parser
         // directly to bypass the broken debug entrypoint.
+        installRequireEnsureShim();
         const mod = await import('pdf-parse/lib/pdf-parse.js');
         return (mod as unknown as { default: (buffer: Buffer) => Promise<PdfParseData> }).default;
     } catch (e) {
