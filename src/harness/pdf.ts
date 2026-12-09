@@ -119,8 +119,11 @@ export async function loadPdfjs(): Promise<PdfJsApi> {
     // so we can use its rendering API for scanned/image-only PDFs.
     const mod = await import('pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js');
     const pdfjs = (mod as unknown as { PDFJS: PdfJsApi }).PDFJS;
-    // Avoid the cross-origin worker problem in Obsidian/Electron.
+    // Avoid the cross-origin worker problem in Obsidian/Electron. We also set
+    // workerSrc to a bogus local value so that, if disableWorker is ignored on
+    // some path, pdf.js still does not try to fetch a real script.
     pdfjs.disableWorker = true;
+    (pdfjs as unknown as { workerSrc: string }).workerSrc = '';
     pdfjsCache = pdfjs;
     return pdfjs;
 }

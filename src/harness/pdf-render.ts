@@ -4,14 +4,17 @@
 //
 // Renders PDF pages to PNG images inside Obsidian/Electron so a vision model
 // can read scanned or image-only PDFs. Fully local: no OCR library, no cloud,
-// no internet. Uses the pdf.js build already shipped inside pdf-parse.
+// no internet. Uses Obsidian's own loadPdfJs() (the same pdf.js that drives
+// the built-in PDF viewer), not the old pdf-parse-bundled build.
 // =============================================================================
 
-import { App, TFile } from 'obsidian';
+import { App, TFile, loadPdfJs } from 'obsidian';
 import { ensureParentFolders } from './vault-helpers.ts';
-import { loadPdfjs, type PdfDocumentProxy, type PdfPageProxy, type PdfViewport } from './pdf.ts';
 
 const RENDER_OUTPUT_FORMAT = 'image/png';
+
+/** Reject canvas sizes that exceed Electron's safe GPU texture / readback budget. */
+const MAX_RENDER_PIXELS = 32_000_000;
 
 export interface RenderPdfOptions {
     /** Source PDF path, vault-relative. */
@@ -24,6 +27,26 @@ export interface RenderPdfOptions {
     scale?: number;
     /** Maximum number of pages to render in one call. Default 20. */
     pageCap?: number;
+}
+
+interface ObsidianPdfJs {
+    getDocument(source: string | Uint8Array | { url: string }): { promise: Promise<PdfDocument> };
+}
+
+interface PdfDocument {
+    numPages: number;
+    getPage(pageNumber: number): Promise<PdfPage>;
+    destroy(): Promise<void>;
+}
+
+interface PdfPage {
+    getViewport(options: { scale: number }): PdfViewport;
+    render(options: { canvasContext: CanvasRenderingContext2D; canvas: HTMLCanvasElement; viewport: PdfViewport; background?: string }): { promise: Promise<void> };
+}
+
+interface PdfViewport {
+    width: number;
+    height: number;
 }
 
 export async function renderPdfToImages(
@@ -44,9 +67,11 @@ export async function renderPdfToImages(
     }
 
     try {
-        const buffer = await app.vault.readBinary(file);
-        const PDFJS = await loadPdfjs();
-        const pdf = await PDFJS.getDocument(new Uint8Array(buffer)).promise as PdfDocumentProxy;
+        const pdfjs = await loadPdfJs() as ObsidianPdfJs;
+        // Obsidian's pdf.js can load vault files directly via a resource URL.
+        // This avoids buffer-copy issues and lets pdf.js use its own worker.
+        const resourceUrl = app.vault.getResourcePath(file);
+        const pdf = await pdfjs.getDocument({ url: resourceUrl }).promise;
         const totalPages = pdf.numPages;
         const pageList = selectPages(pages, totalPages, pageCap);
         await ensureParentFolders(app.vault, folder, { lastIsFolder: true });
@@ -73,28 +98,44 @@ export async function renderPdfToImages(
 
 async function renderPage(
     app: App,
-    page: PdfPageProxy,
+    page: PdfPage,
     folder: string,
     sourcePath: string,
     pageNum: number,
     scale: number,
 ): Promise<string> {
     const viewport = page.getViewport({ scale });
+    const width = Math.max(1, Math.floor(viewport.width));
+    const height = Math.max(1, Math.floor(viewport.height));
+    const pixelCount = width * height;
+    if (pixelCount > MAX_RENDER_PIXELS) {
+        throw new Error(
+            `page ${pageNum} is too large to render at scale ${scale} (${width}x${height} = ${pixelCount.toLocaleString()} pixels); ` +
+                `try a smaller scale (e.g. 0.5)`,
+        );
+    }
+
     const canvas = document.createElement('canvas');
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
         throw new Error(`could not get 2D canvas context for page ${pageNum}`);
     }
-    await page.render({ canvasContext: ctx, viewport: viewport as PdfViewport }).promise;
 
-    const dataUrl = canvas.toDataURL(RENDER_OUTPUT_FORMAT);
-    const base64 = dataUrl.split(',')[1];
-    if (!base64) {
-        throw new Error(`canvas export failed for page ${pageNum}`);
+    const task = page.render({
+        canvasContext: ctx,
+        canvas,
+        viewport,
+        background: '#ffffff',
+    });
+    await task.promise;
+
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, RENDER_OUTPUT_FORMAT));
+    if (!blob || blob.size === 0) {
+        throw new Error(`page ${pageNum} rendered to an empty image (scale ${scale}, ${width}x${height})`);
     }
-    const imageBytes = Buffer.from(base64, 'base64');
+    const imageBytes = new Uint8Array(await blob.arrayBuffer());
     const imagePath = `${folder}/${baseName(sourcePath)}-page-${String(pageNum).padStart(3, '0')}.png`;
 
     const existing = app.vault.getAbstractFileByPath(imagePath);
