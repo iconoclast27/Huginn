@@ -392,7 +392,21 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         if (phase === 'plan') {
             const search = await impls['web__search']({ query });
             if (search.isError) return search;
-            return { content: `Research plan for '${topic}' (read-only):\n\n${search.content}\n\nTo write atomic notes, call knowledge__research again with phase:"write" and the same topic.` };
+            const urls = extractUrls(search.content).slice(0, 3);
+            const sources: { title: string; url: string; snippet: string }[] = [];
+            for (const url of urls) {
+                const read = await impls['web__readUrl']({ url });
+                if (read.isError) continue;
+                const firstPara = read.content.split('\n').find((l) => l.trim().length > 20)?.trim().slice(0, 300) ?? '';
+                sources.push({ title: read.content.split('\n')[0]?.trim().slice(0, 80) ?? url, url, snippet: firstPara });
+            }
+            if (sources.length === 0) {
+                return { content: `Research plan for '${topic}' (read-only):\n\n${search.content}\n\nNext step: summarize the plan above for the user and ask if they want the notes saved. If they agree, call knowledge__research again with phase:"write" and topic "${topic}".` };
+            }
+            const plan = `Research plan for '${topic}' (read-only):\n\n` +
+                sources.map((s, i) => `${i + 1}. ${s.title}\n   URL: ${s.url}\n   Snippet: ${s.snippet}`).join('\n\n') +
+                `\n\nNext step: summarize this plan for the user and ask if they want the notes saved. If they agree, call knowledge__research again with phase:"write" and topic "${topic}".`;
+            return { content: plan };
         }
         if (phase !== 'write') {
             return { content: `invalid phase '${phase}' for knowledge__research — use 'plan' or 'write'.`, isError: true };

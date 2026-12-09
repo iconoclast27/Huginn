@@ -17,24 +17,18 @@ User wants to research a topic on the web and save the findings as atomic notes 
   source: recipe-param
 
 # Instructions
-Research question class: gather web sources and save one-claim atomic notes.
+How to handle a research request in chat:
 
-CRITICAL: this skill is accessed ONLY through the knowledge__research tool in the tool list. Do not try to perform research by calling web__search, web__searxng, or web__readUrl directly; route everything through knowledge__research.
+1. Call knowledge__research with phase:"plan", the user's topic, and an optional query. This returns a read-only plan with sources.
+2. Summarize that plan in your own words for the user. Include the source titles and URLs.
+3. Ask the user: "Would you like me to save these as atomic notes under Knowledge/{topic}/?"
+4. Only if the user says yes, call knowledge__research again with phase:"write" and the same topic.
 
-Use knowledge__research in two phases:
-1. phase:"plan" — read-only. Call knowledge__research with the user's topic and, if useful, a query. It searches the web and returns a plan with candidate sources. Always present this plan to the user before saving anything.
-2. phase:"write" — gated mutation (AUTOAPPROVE downgrades to ASK because it reads from the web). Only call knowledge__research with phase:"write" when the user explicitly asks to save notes, or after showing the plan and getting confirmation. It searches, reads URLs, summarizes them into atomic notes, and writes them to Knowledge/{topic}/.
+Use knowledge__research for research that produces saved notes. Use web__search or web__readUrl only for quick lookups that do not need saved notes.
 
 Each atomic note has frontmatter (topic, sources with url/title/retrieved/claim, atomic_note) and a body with one claim plus a mandatory ## Sources section.
 
 After writing, you may read the saved notes with knowledge__read or list them with knowledge__list.
-
-Return a JSON object:
-- plan: short summary of the research plan
-- notes_created: number of notes created (only meaningful after write phase)
-- confidence: number from 0.0 to 1.0
-
-Do not return markdown, commentary, or code fences. Return raw JSON only.
 
 # Output Contract
 {
