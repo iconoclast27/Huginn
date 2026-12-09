@@ -40,6 +40,7 @@ import { searchVaultImpl, notesLikeAnswer } from './core-search.ts';
 import { searchDuckDuckGo, searchSearxng } from './web-search.ts';
 import { readImage } from './image.ts';
 import { readPdfText } from './pdf.ts';
+import { ensureParentFolders } from './vault-helpers.ts';
 import { normalizeKnowledgeFolder, buildAtomicNotePath, buildAtomicNoteFrontmatter, buildAtomicNoteBody } from './knowledge-helpers.ts';
 import type { VaultReader } from './obsidian-vault.ts';
 import type { MuninnApi, SemanticSearchResult, Hit } from '../muninn-api.ts';
@@ -339,6 +340,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
     impls['vault__create'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         const path = String(a.path);
         if (fileAt(path)) return { content: `'${path}' already exists — use vault__write to replace it; nothing was applied.`, isError: true };
+        await ensureParentFolders(app.vault, path);
         await app.vault.create(path, String(a.content));
         return { content: `Created note '${path}'.` };
     };
@@ -367,8 +369,13 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         return { content: `Renamed '${String(a.path)}' → '${String(a.newPath)}'.` };
     };
     impls['vault__createFolder'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
-        await app.vault.createFolder(String(a.path));
-        return { content: `Created folder '${String(a.path)}'.` };
+        const folderPath = String(a.path);
+        if (app.vault.getFolderByPath(folderPath)) {
+            return { content: `folder '${folderPath}' already exists; nothing was applied.`, isError: true };
+        }
+        await ensureParentFolders(app.vault, folderPath, { lastIsFolder: true });
+        await app.vault.createFolder(folderPath);
+        return { content: `Created folder '${folderPath}'.` };
     };
 
     // --- knowledge research: ADR 14 two-phase hybrid ---

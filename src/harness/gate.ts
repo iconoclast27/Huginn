@@ -47,6 +47,37 @@ export function buildApprovalRequest(
 ): ApprovalRequest {
     const path = typeof resolved.path === 'string' ? resolved.path as string : '';
     const newPath = typeof resolved.newPath === 'string' ? resolved.newPath as string : '';
+
+    // ADR 14: knowledge mutations don't carry a path/content pair, so the
+    // generic content diff would render as "No changes." Build a descriptive
+    // diff that names the topic folder or atomic note being created.
+    const phase = typeof resolved.phase === 'string' ? resolved.phase.toLowerCase() : '';
+    if (name === 'knowledge__research' && phase === 'write') {
+        const topic = String(resolved.topic ?? '');
+        const query = String(resolved.query ?? topic);
+        const target = topic ? `Knowledge/${topic}/` : '';
+        const summary = topic
+            ? `Research and create atomic notes for topic '${topic}'${query !== topic ? ` (query: ${query})` : ''} under Knowledge/${topic}/`
+            : 'Research write phase (no topic provided)';
+        return {
+            diffText: JSON.stringify({ changes: [{ path: '', oldValue: '', newValue: summary }] }),
+            output: resolved,
+            recipeName: name,
+            targetPath: target || undefined,
+        };
+    }
+    if (name === 'knowledge__add') {
+        const topic = String(resolved.topic ?? '');
+        const title = String(resolved.title ?? '');
+        const target = topic && title ? `Knowledge/${topic}/${title}.md` : '';
+        return {
+            diffText: JSON.stringify({ changes: [{ path: '', oldValue: '', newValue: `Create atomic note '${title}' under Knowledge/${topic}/` }] }),
+            output: resolved,
+            recipeName: name,
+            targetPath: target || undefined,
+        };
+    }
+
     // D-14 (Ledger §2.2:60): the rename's diff is its whole path change — data-
     // driven from the manifest slot ('newPath' exists exactly for vault__rename,
     // measured: manifest.ts:168), no verb-name literal.

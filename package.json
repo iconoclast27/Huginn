@@ -1,6 +1,6 @@
 {
   "name": "huginn",
-  "version": "0.1.0-test.9",
+  "version": "0.1.0-test.10",
   "description": "Huginn — Plugin 2: AI assistant for Obsidian (chat + skills)",
   "main": "main.js",
   "type": "module",
@@ -8,7 +8,7 @@
     "dev": "node esbuild.config.mjs",
     "build": "node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit",
-    "fixtures": "tsx src/fixtures/f02.ts && tsx src/fixtures/f05.ts && tsx src/fixtures/f09.ts && tsx src/fixtures/f10.ts && tsx src/fixtures/f12.ts && tsx src/fixtures/f14.ts && tsx src/fixtures/f15.ts && tsx src/fixtures/f16.ts && tsx src/fixtures/f18.ts && tsx src/fixtures/f20.ts && tsx src/fixtures/f39.ts && tsx src/fixtures/f40.ts && tsx src/fixtures/f41.ts && tsx src/fixtures/f42.ts && tsx src/fixtures/f43.ts && tsx src/fixtures/f44.ts && tsx src/fixtures/f45.ts && tsx src/fixtures/f46.ts && tsx src/fixtures/f47.ts && tsx src/fixtures/f48.ts && tsx src/fixtures/f49.ts && tsx src/fixtures/f50.ts && tsx src/fixtures/f51.ts && tsx src/fixtures/f52.ts && tsx src/fixtures/f53.ts && tsx src/fixtures/f54.ts && tsx src/fixtures/f55.ts && tsx src/fixtures/f56.ts"
+    "fixtures": "tsx src/fixtures/f02.ts && tsx src/fixtures/f05.ts && tsx src/fixtures/f09.ts && tsx src/fixtures/f10.ts && tsx src/fixtures/f12.ts && tsx src/fixtures/f14.ts && tsx src/fixtures/f15.ts && tsx src/fixtures/f16.ts && tsx src/fixtures/f18.ts && tsx src/fixtures/f20.ts && tsx src/fixtures/f39.ts && tsx src/fixtures/f40.ts && tsx src/fixtures/f41.ts && tsx src/fixtures/f42.ts && tsx src/fixtures/f43.ts && tsx src/fixtures/f44.ts && tsx src/fixtures/f45.ts && tsx src/fixtures/f46.ts && tsx src/fixtures/f47.ts && tsx src/fixtures/f48.ts && tsx src/fixtures/f49.ts && tsx src/fixtures/f50.ts && tsx src/fixtures/f51.ts && tsx src/fixtures/f52.ts && tsx src/fixtures/f53.ts && tsx src/fixtures/f54.ts && tsx src/fixtures/f55.ts && tsx src/fixtures/f56.ts && tsx src/fixtures/f57.ts && tsx src/fixtures/f58.ts"
   },
   "devDependencies": {
     "@types/node": "latest",

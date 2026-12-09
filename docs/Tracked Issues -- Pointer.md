@@ -6,4 +6,4 @@ in Huginn go on that docket and stay there until investigated. Huginn keeps no i
 
 ## R25 (2026-12-09)
 
-Knowledge research feature — implementation landed in Huginn, smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`. See `Huginn/docs/decisions/adr-14.md`.
+Knowledge research feature — implementation landed in Huginn; fixes applied 2026-12-09 for parent-folder creation (`Huginn/src/harness/vault-helpers.ts` + `surface.ts`) and the write-phase "No changes." diff (`Huginn/src/harness/gate.ts`). New fixtures `H-f57`/`H-f58`; machine line 30 × GREEN exit 0 + `npm run typecheck` exit 0. Smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`. See `Huginn/docs/decisions/adr-14.md`.
