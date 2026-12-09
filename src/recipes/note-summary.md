@@ -42,6 +42,9 @@ the note the summary draws on. If Verbosity is blank, use normal.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Read the target note with vault__readNote and summarize it. Do not route through search or similarity. For web pages, use web__openViewer.
+
 # Output Contract
 {
   "type": "object",

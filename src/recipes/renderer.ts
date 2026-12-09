@@ -39,15 +39,86 @@ export function renderRecipe(context: RecipeRenderContext, correctionsText = '')
 /** The teach channel (Design Report §1: system (skill texts); D-10: a recipe
  *  is payload-shaping text and rides two channels — skill text in the system
  *  position, and the manifest tool descriptions themselves, law at manifest.ts
- *  and policed by H-f42). This face renders the loaded catalog into ONE skill
- *  block for the system position: per recipe a heading naming the skill and
- *  its trigger class, then the instructions verbatim — the teach text is
- *  static payload design (the gatherer that filled placeholders was demolished
- *  at the baseline), so nothing is substituted here and an empty catalog is
- *  honest absence, never a fabricated header. */
+ *  and policed by H-f42). This face renders the loaded catalog into ONE compact
+ *  skill block for the system position. To keep the system prompt small,
+ *  a recipe's optional # Skill Hint section is used when present; otherwise the
+ *  # Instructions section is compacted by dropping the output contract, apply
+ *  machinery, validation rules and chat-render templates, and stopping after a
+ *  numbered list ends.
+ */
+/** Markers that begin boilerplate the chat model does not need to choose a tool:
+ *  output schema, apply machinery, validation, verbosity rules, render hints,
+ *  and post-write details that duplicate the manifest tool descriptions. */
+const SKILL_BOILERPLATE_MARKERS = [
+    'Return a JSON object',
+    'Do not return markdown',
+    'Do not return JSON',
+    'Verbosity changes',
+    'If verbosity is',
+    '# Output Contract',
+    '# Apply Method',
+    '# Apply Params',
+    '# Validation',
+    '# Chat Render',
+    '```',
+    // Post-write / duplicate guidance for specific recipes:
+    'Use knowledge__research',
+    'Use web__search',
+    'After writing,',
+    'Each atomic note has frontmatter',
+];
+
+/** Extract the core behavioral guidance from a recipe's instructions.
+ *  Keeps paragraphs until an output-format / apply / validation marker, and
+ *  stops after a numbered list ends so post-list duplication is dropped. */
+function compactInstructions(instructions: string): string {
+    const lines = instructions.split('\n');
+    const out: string[] = [];
+    let lastLineWasNumberedItem = false;
+    let numberedListEnded = false;
+
+    for (const line of lines) {
+        const trimmed = line.trimStart();
+
+        // Stop at boilerplate markers.
+        if (SKILL_BOILERPLATE_MARKERS.some((m) => trimmed.startsWith(m))) {
+            break;
+        }
+
+        // After a numbered list finishes, stop at the next non-empty line that
+        // is not itself a continuation of the numbering.
+        if (numberedListEnded && trimmed.length > 0 && !/^\d+\.\s/.test(trimmed)) {
+            break;
+        }
+
+        if (trimmed.length === 0) {
+            if (lastLineWasNumberedItem) {
+                numberedListEnded = true;
+            }
+        } else if (/^\d+\.\s/.test(trimmed)) {
+            lastLineWasNumberedItem = true;
+            numberedListEnded = false;
+        } else {
+            lastLineWasNumberedItem = false;
+        }
+
+        out.push(line);
+    }
+
+    // Trim trailing blank lines.
+    while (out.length > 0 && out[out.length - 1].trim() === '') out.pop();
+    return out.join('\n').trim();
+}
+
 export function renderSkillText(recipes: LoadedRecipe[]): string {
     if (recipes.length === 0) return '';
-    return recipes.map((r) => `## Skill: ${r.metadata.name} — ${r.trigger.description}\n${r.instructions}`).join('\n\n');
+    return recipes.map((r) => {
+        const trigger = r.trigger.description.trim();
+        const instruction = r.skillHint !== undefined && r.skillHint.length > 0
+            ? r.skillHint
+            : compactInstructions(r.instructions);
+        return `## ${r.metadata.name}\n${trigger}\n${instruction}`;
+    }).join('\n\n');
 }
 
 /** The single-skill run machinery (the modal face): substitute the user

@@ -93,6 +93,9 @@ export interface Recipe {
     trigger: RecipeTrigger;
     inputs: RecipeInput[];
     instructions: string;
+    /** Optional compact guidance shown to the chat model. If present it replaces
+     *  the full instructions in the system-prompt skill text. */
+    skillHint?: string;
     outputSchema: RecipeOutputSchema;
     applyMethod: string;
     /** Optional parameters consumed by generic apply methods. */

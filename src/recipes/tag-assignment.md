@@ -47,6 +47,9 @@ Return a JSON object with three fields only:
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Read the target note with vault__readNote and its tags with vault__tags. Propose at most two tags; prefer existing vault tags. This skill proposes only — it never writes.
+
 # Output Contract
 {
   "type": "object",

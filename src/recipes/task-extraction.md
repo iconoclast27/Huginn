@@ -41,6 +41,9 @@ return only the task text.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Read the target note with vault__readNote, then synthesize up to ten implied TODOs a reader would infer. Do not route through search or similarity.
+
 # Output Contract
 {
   "type": "object",

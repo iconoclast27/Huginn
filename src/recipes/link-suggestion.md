@@ -43,6 +43,9 @@ normal. The links suggested are not changed by verbosity.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Read the target note and its outgoing links with vault__links. Find mention evidence with vault__searchVault. Propose links only — never write here.
+
 # Output Contract
 {
   "type": "object",

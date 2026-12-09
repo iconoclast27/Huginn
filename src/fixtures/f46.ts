@@ -208,9 +208,15 @@ Return JSON.
             failures.forEach((f) => console.log(`[F46] RED: ${f}`));
             process.exit(1);
         }
-        const skillText = (renderSkillText as (recipes: LoadedRecipe[]) => string)(
-            (await loadRecipes(new NodeRecipeSource('src/recipes'))).recipes);
+        const loadedRecipes = (await loadRecipes(new NodeRecipeSource('src/recipes'))).recipes;
+        const fullRecipeBytes = loadedRecipes.reduce((acc, r) => acc + r.instructions.length, 0);
+        const skillText = (renderSkillText as (recipes: LoadedRecipe[]) => string)(loadedRecipes);
         check(skillText.length > 0, 'V5: a loaded catalog renders a non-empty skill block');
+        check(skillText.length < fullRecipeBytes, `V5: compact skill text (${skillText.length}b) is smaller than full recipe instructions (${fullRecipeBytes}b)`);
+        check(skillText.length <= fullRecipeBytes * 0.25,
+            `V5: skill text (${skillText.length}b) is at most one quarter the full recipe instructions (${fullRecipeBytes}b)`);
+        check(!skillText.includes('# Output Contract'), 'V5: skill text drops output-contract boilerplate');
+        check(!skillText.includes('Return a JSON object'), 'V5: skill text drops JSON-schema boilerplate');
 
         const sent: Array<{ systemContent: string; userContents: string[]; toolContents: string[] }> = [];
         class FakeTurnClient {

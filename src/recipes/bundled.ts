@@ -14,153 +14,66 @@ export interface BundledRecipe {
 
 export const BUNDLED_RECIPES: BundledRecipe[] = [
     {
-        fileName: 'tag-assignment.md',
+        fileName: "knowledge-research.md",
         content: `---
-name: tag-assignment
-version: 0.2.0
-modelTier: fast
-riskClass: suggest
+name: knowledge-research
+version: 0.1.0
+modelTier: capable
+riskClass: read-only
 ---
 
 # Trigger
-User wants tag suggestions for a note.
+User wants to research a topic on the web and save the findings as atomic notes in the vault.
 
 # Inputs
-- key: targetPath
-  description: Path of the note needing tags
+- key: topic
+  description: Topic to research (used as folder name under Knowledge/)
   source: recipe-param
 - key: verbosity
-  description: How verbose the reason sentence should be (minimal, normal, verbose)
+  description: How verbose the returned plan should be
   source: recipe-param
 
 # Instructions
-Tag question class: which tags a note should get. Ground the answer on the
-read face, never on recall: read the note with vault__readNote (a well-formed
-call carries the vault-relative .md path, e.g. notes/alpha.md), and read its
-current tags with vault__tags on the same path — never re-propose a tag the
-note already has.
+How to handle a research request in chat:
 
-To check whether a candidate tag already exists in the vault, use the lexical
-family: vault__searchVault with the bare candidate word — exact
-and cheap through Obsidian's own folder tree (a literal scan: it reads words, never
-query operators like tag:). Never confuse the families: a tag
-question is a vocabulary question, not a meaning question — do not route it
-through muninn__notesLike, whose results are a similarity match, not a
-lexical hit.
+1. Call knowledge__research with phase:"plan", the user's topic, and an optional query. This returns a read-only plan with sources.
+2. Summarize that plan in your own words for the user. Include the source titles and URLs.
+3. Ask the user: "Would you like me to save these as atomic notes under Knowledge/{topic}/?"
+4. Only if the user says yes, call knowledge__research again with phase:"write" and the same topic.
 
-Propose at most two tags; prefer ones the vault already uses, and only propose
-a new tag when none of the existing ones is a reasonable fit. This skill only
-proposes: adding a tag is a gated write, so never claim a tag was added.
+Use knowledge__research for research that produces saved notes. Use web__search or web__readUrl only for quick lookups that do not need saved notes.
 
-Verbosity changes only the reason sentence: minimal = a short clause, normal =
-one plain sentence, verbose = one fuller sentence naming which existing tags
-matched. If Verbosity is blank, use normal. The tags proposed do not change
-with verbosity.
+Each atomic note has frontmatter (topic, sources with url/title/retrieved/claim, atomic_note) and a body with one claim plus a mandatory ## Sources section.
 
-Return a JSON object with three fields only:
-- tags: an array of one or two proposed tag strings
-- reason: one sentence explaining the proposal
-- confidence: a number from 0.0 to 1.0
+After writing, you may read the saved notes with knowledge__read or list them with knowledge__list.
 
-Do not return markdown, commentary, or code fences. Return raw JSON only.
+# Skill Hint
+Use knowledge__research for research that produces saved notes. Follow the plan → summarize → ask → write flow from the system guidelines; never call phase:"write" without the user's explicit yes.
 
 # Output Contract
 {
   "type": "object",
-  "required": ["tags", "reason", "confidence"],
+  "required": ["plan", "notes_created", "confidence"],
   "properties": {
-    "tags": { "type": "array", "items": { "type": "string" } },
-    "reason": { "type": "string" },
+    "plan": { "type": "string" },
+    "notes_created": { "type": "number" },
     "confidence": { "type": "number" }
   }
 }
 
 # Apply Method
-append-frontmatter-array
+noop
 
-# Apply Params
-{
-  "key": "tags",
-  "valuePath": "tags"
-}
-
-# Validation
-- primitive: frontmatter-not-contains
-  path: /tags
-  description: Proposed tags already in the target note's frontmatter are dropped, and only the remaining tags are proposed.
-  params: {"key":"tags"}
-`,
-    },
-    {
-        fileName: 'title-suggestion.md',
-        content: `---
-name: title-suggestion
-version: 0.2.0
-modelTier: fast
-riskClass: suggest
----
-
-# Trigger
-User wants a better title for a note.
-
-# Inputs
-- key: targetPath
-  description: Path of the note to title better
-  source: recipe-param
-- key: verbosity
-  description: How verbose the reason sentence should be (minimal, normal, verbose)
-  source: recipe-param
-
-# Instructions
-Title question class: one better title for one named note. Read the note
-itself with vault__readNote, and its siblings with vault__listFolder on the
-containing folder path — a good title fits the sibling naming style, and both
-sides of that evidence come from the read face, never from recall.
-
-A rename is a gated write and its addressed shape is the pair the model names
-itself: vault__rename carries path (the existing note) and newPath (the new
-vault-relative .md path). This skill proposes the title only: never claim a
-move happened, and issue no write call here.
-
-Propose exactly one better title: concise, descriptive, normal file-title
-casing, without the file extension.
-
-Return a JSON object with three fields only:
-- title: the proposed title string (without file extension)
-- reason: one sentence explaining the choice
-- confidence: a number from 0.0 to 1.0
-
-Verbosity changes only the reason sentence: minimal = a short clause, normal =
-one plain sentence, verbose = one fuller sentence saying what makes the
-proposed title better than the current one. If Verbosity is blank, use normal.
-The title proposed is not changed by verbosity.
-
-Do not return markdown, commentary, or code fences. Return raw JSON only.
-
-# Output Contract
-{
-  "type": "object",
-  "required": ["title", "reason", "confidence"],
-  "properties": {
-    "title": { "type": "string" },
-    "reason": { "type": "string" },
-    "confidence": { "type": "number" }
-  }
-}
-
-# Apply Method
-set-first-heading
-
-# Apply Params
-{
-  "valuePath": "title"
-}
+# Chat Render
+template: paragraph
+field: plan
+message: No research plan available.
 
 # Validation
 `,
     },
     {
-        fileName: 'link-suggestion.md',
+        fileName: "link-suggestion.md",
         content: `---
 name: link-suggestion
 version: 0.2.0
@@ -206,6 +119,9 @@ normal. The links suggested are not changed by verbosity.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Read the target note and its outgoing links with vault__links. Find mention evidence with vault__searchVault. Propose links only — never write here.
+
 # Output Contract
 {
   "type": "object",
@@ -234,76 +150,7 @@ append-section
 `,
     },
     {
-        fileName: 'task-extraction.md',
-        content: `---
-name: task-extraction
-version: 0.2.0
-modelTier: capable
-riskClass: read-only
----
-
-# Trigger
-User wants implied TODOs generated from a note's prose.
-
-# Inputs
-- key: targetPath
-  description: Path of the note to scan for implied tasks
-  source: recipe-param
-- key: verbosity
-  description: How verbose the returned TODOs should be (minimal, normal, verbose)
-  source: recipe-param
-
-# Instructions
-Implied-task question class: what a reader would do after reading one named
-note. Read the note first with vault__readNote (the vault-relative .md path
-in path) — the prose is fetched, never recalled.
-
-Important: this recipe does NOT extract existing Obsidian task lines. Those
-lines are already in the text the read returns; this skill synthesizes new
-implied actions a reader would infer from the prose, phrased as tasks.
-
-The question is about one named note: it needs the read face alone. Do not
-route it through the retrieval families — exact-word retrieval (vault__searchVault)
-and similarity retrieval (muninn__notesLike) answer different question classes.
-
-Generate up to ten concise implied TODOs, each phrased as an action.
-
-Return a JSON object with two fields only:
-- todos: an array of TODO item strings
-- confidence: a number from 0.0 to 1.0
-
-If verbosity is verbose, include a short parenthetical rationale for each TODO
-explaining why it follows from the note. If verbosity is minimal or normal,
-return only the task text.
-
-Do not return markdown, commentary, or code fences. Return raw JSON only.
-
-# Output Contract
-{
-  "type": "object",
-  "required": ["todos", "confidence"],
-  "properties": {
-    "todos": {
-      "type": "array",
-      "items": { "type": "string" }
-    },
-    "confidence": { "type": "number" }
-  }
-}
-
-# Apply Method
-noop
-
-# Chat Render
-template: numbered-list
-field: todos
-message: No actionable TODOs found.
-
-# Validation
-`,
-    },
-    {
-        fileName: 'note-summary.md',
+        fileName: "note-summary.md",
         content: `---
 name: note-summary
 version: 0.2.0
@@ -348,6 +195,9 @@ the note the summary draws on. If Verbosity is blank, use normal.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Read the target note with vault__readNote and summarize it. Do not route through search or similarity. For web pages, use web__openViewer.
+
 # Output Contract
 {
   "type": "object",
@@ -370,7 +220,7 @@ message: No summary available.
 `,
     },
     {
-        fileName: 'related-notes.md',
+        fileName: "related-notes.md",
         content: `---
 name: related-notes
 version: 0.2.0
@@ -423,6 +273,9 @@ changed by verbosity.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Use vault__searchVault for exact-word matches and muninn__notesLike for "notes like X". Never confuse the two families; only suggest notes the retrieval calls return.
+
 # Output Contract
 {
   "type": "object",
@@ -449,46 +302,143 @@ message: No related notes found.
 `,
     },
     {
-        fileName: 'knowledge-research.md',
+        fileName: "tag-assignment.md",
         content: `---
-name: knowledge-research
-version: 0.1.0
+name: tag-assignment
+version: 0.2.0
+modelTier: fast
+riskClass: suggest
+---
+
+# Trigger
+User wants tag suggestions for a note.
+
+# Inputs
+- key: targetPath
+  description: Path of the note needing tags
+  source: recipe-param
+- key: verbosity
+  description: How verbose the reason sentence should be (minimal, normal, verbose)
+  source: recipe-param
+
+# Instructions
+Tag question class: which tags a note should get. Ground the answer on the
+read face, never on recall: read the note with vault__readNote (a well-formed
+call carries the vault-relative .md path, e.g. notes/alpha.md), and read its
+current tags with vault__tags on the same path — never re-propose a tag the
+note already has.
+
+To check whether a candidate tag already exists in the vault, use the lexical
+family: vault__searchVault with the bare candidate word — exact
+and cheap through Obsidian's own folder tree (a literal scan: it reads words, never
+query operators like tag:). Never confuse the families: a tag
+question is a vocabulary question, not a meaning question — do not route it
+through muninn__notesLike, whose results are a similarity match, not a
+lexical hit.
+
+Propose at most two tags; prefer ones the vault already uses, and only propose
+a new tag when none of the existing ones is a reasonable fit. This skill only
+proposes: adding a tag is a gated write, so never claim a tag was added.
+
+Verbosity changes only the reason sentence: minimal = a short clause, normal =
+one plain sentence, verbose = one fuller sentence naming which existing tags
+matched. If Verbosity is blank, use normal. The tags proposed do not change
+with verbosity.
+
+Return a JSON object with three fields only:
+- tags: an array of one or two proposed tag strings
+- reason: one sentence explaining the proposal
+- confidence: a number from 0.0 to 1.0
+
+Do not return markdown, commentary, or code fences. Return raw JSON only.
+
+# Skill Hint
+Read the target note with vault__readNote and its tags with vault__tags. Propose at most two tags; prefer existing vault tags. This skill proposes only — it never writes.
+
+# Output Contract
+{
+  "type": "object",
+  "required": ["tags", "reason", "confidence"],
+  "properties": {
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "reason": { "type": "string" },
+    "confidence": { "type": "number" }
+  }
+}
+
+# Apply Method
+append-frontmatter-array
+
+# Apply Params
+{
+  "key": "tags",
+  "valuePath": "tags"
+}
+
+# Validation
+- primitive: frontmatter-not-contains
+  path: /tags
+  description: Proposed tags already in the target note's frontmatter are dropped, and only the remaining tags are proposed.
+  params: {"key":"tags"}
+`,
+    },
+    {
+        fileName: "task-extraction.md",
+        content: `---
+name: task-extraction
+version: 0.2.0
 modelTier: capable
 riskClass: read-only
 ---
 
 # Trigger
-User wants to research a topic on the web and save the findings as atomic notes in the vault.
+User wants implied TODOs generated from a note's prose.
 
 # Inputs
-- key: topic
-  description: Topic to research (used as folder name under Knowledge/)
+- key: targetPath
+  description: Path of the note to scan for implied tasks
   source: recipe-param
 - key: verbosity
-  description: How verbose the returned plan should be
+  description: How verbose the returned TODOs should be (minimal, normal, verbose)
   source: recipe-param
 
 # Instructions
-How to handle a research request in chat:
+Implied-task question class: what a reader would do after reading one named
+note. Read the note first with vault__readNote (the vault-relative .md path
+in path) — the prose is fetched, never recalled.
 
-1. Call knowledge__research with phase:"plan", the user's topic, and an optional query. This returns a read-only plan with sources.
-2. Summarize that plan in your own words for the user. Include the source titles and URLs.
-3. Ask the user: "Would you like me to save these as atomic notes under Knowledge/{topic}/?"
-4. Only if the user says yes, call knowledge__research again with phase:"write" and the same topic.
+Important: this recipe does NOT extract existing Obsidian task lines. Those
+lines are already in the text the read returns; this skill synthesizes new
+implied actions a reader would infer from the prose, phrased as tasks.
 
-Use knowledge__research for research that produces saved notes. Use web__search or web__readUrl only for quick lookups that do not need saved notes.
+The question is about one named note: it needs the read face alone. Do not
+route it through the retrieval families — exact-word retrieval (vault__searchVault)
+and similarity retrieval (muninn__notesLike) answer different question classes.
 
-Each atomic note has frontmatter (topic, sources with url/title/retrieved/claim, atomic_note) and a body with one claim plus a mandatory ## Sources section.
+Generate up to ten concise implied TODOs, each phrased as an action.
 
-After writing, you may read the saved notes with knowledge__read or list them with knowledge__list.
+Return a JSON object with two fields only:
+- todos: an array of TODO item strings
+- confidence: a number from 0.0 to 1.0
+
+If verbosity is verbose, include a short parenthetical rationale for each TODO
+explaining why it follows from the note. If verbosity is minimal or normal,
+return only the task text.
+
+Do not return markdown, commentary, or code fences. Return raw JSON only.
+
+# Skill Hint
+Read the target note with vault__readNote, then synthesize up to ten implied TODOs a reader would infer. Do not route through search or similarity.
 
 # Output Contract
 {
   "type": "object",
-  "required": ["plan", "notes_created", "confidence"],
+  "required": ["todos", "confidence"],
   "properties": {
-    "plan": { "type": "string" },
-    "notes_created": { "type": "number" },
+    "todos": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
     "confidence": { "type": "number" }
   }
 }
@@ -497,11 +447,82 @@ After writing, you may read the saved notes with knowledge__read or list them wi
 noop
 
 # Chat Render
-template: paragraph
-field: plan
-message: No research plan available.
+template: numbered-list
+field: todos
+message: No actionable TODOs found.
 
 # Validation
 `,
     },
+    {
+        fileName: "title-suggestion.md",
+        content: `---
+name: title-suggestion
+version: 0.2.0
+modelTier: fast
+riskClass: suggest
+---
+
+# Trigger
+User wants a better title for a note.
+
+# Inputs
+- key: targetPath
+  description: Path of the note to title better
+  source: recipe-param
+- key: verbosity
+  description: How verbose the reason sentence should be (minimal, normal, verbose)
+  source: recipe-param
+
+# Instructions
+Title question class: one better title for one named note. Read the note
+itself with vault__readNote, and its siblings with vault__listFolder on the
+containing folder path — a good title fits the sibling naming style, and both
+sides of that evidence come from the read face, never from recall.
+
+A rename is a gated write and its addressed shape is the pair the model names
+itself: vault__rename carries path (the existing note) and newPath (the new
+vault-relative .md path). This skill proposes the title only: never claim a
+move happened, and issue no write call here.
+
+Propose exactly one better title: concise, descriptive, normal file-title
+casing, without the file extension.
+
+Return a JSON object with three fields only:
+- title: the proposed title string (without file extension)
+- reason: one sentence explaining the choice
+- confidence: a number from 0.0 to 1.0
+
+Verbosity changes only the reason sentence: minimal = a short clause, normal =
+one plain sentence, verbose = one fuller sentence saying what makes the
+proposed title better than the current one. If Verbosity is blank, use normal.
+The title proposed is not changed by verbosity.
+
+Do not return markdown, commentary, or code fences. Return raw JSON only.
+
+# Skill Hint
+Read the target note and its siblings with vault__listFolder. Propose exactly one better title. This skill proposes only — it never renames.
+
+# Output Contract
+{
+  "type": "object",
+  "required": ["title", "reason", "confidence"],
+  "properties": {
+    "title": { "type": "string" },
+    "reason": { "type": "string" },
+    "confidence": { "type": "number" }
+  }
+}
+
+# Apply Method
+set-first-heading
+
+# Apply Params
+{
+  "valuePath": "title"
+}
+
+# Validation
+`,
+    }
 ];

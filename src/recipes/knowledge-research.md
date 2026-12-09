@@ -30,6 +30,9 @@ Each atomic note has frontmatter (topic, sources with url/title/retrieved/claim,
 
 After writing, you may read the saved notes with knowledge__read or list them with knowledge__list.
 
+# Skill Hint
+Use knowledge__research for research that produces saved notes. Follow the plan → summarize → ask → write flow from the system guidelines; never call phase:"write" without the user's explicit yes.
+
 # Output Contract
 {
   "type": "object",

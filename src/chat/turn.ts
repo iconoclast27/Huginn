@@ -329,11 +329,12 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                     continue;
                 }
                 if (go.decision === 'not-gated') {
-                    messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(`gate router refused this call class — '${call.name}' is not a manifest mutation; nothing was applied.`, call.name, call.id) });
-                    outcome.calls.push({ name: call.name, gated, decision: 'router-refused', toolCallId: call.id });
-                    continue;
-                }
-                if (go.notice) {
+                    // Gate can legitimately downgrade a mutation-class verb for this
+                    // specific invocation (e.g. knowledge__research phase:"plan" is
+                    // read-only even though the verb carries mutation:true). Treat
+                    // the gate's not-gated answer as approval and execute below.
+                    if (traceOn) { laneTrace(`gate=${call.name} not-gated-for-this-call`); }
+                } else if (go.notice) {
                     outcome.notices.push(go.notice);
                     opts.onNotice?.(go.notice);
                 }

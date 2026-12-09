@@ -42,6 +42,9 @@ The title proposed is not changed by verbosity.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Read the target note and its siblings with vault__listFolder. Propose exactly one better title. This skill proposes only — it never renames.
+
 # Output Contract
 {
   "type": "object",

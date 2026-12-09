@@ -44,6 +44,7 @@ export function parseRecipe(source: string, sourcePath: string): ParsedRecipe {
     const trigger = parseTriggerSection(sections.get('trigger'), errors);
     const inputs = parseInputsSection(sections.get('inputs'), errors);
     const instructions = parseSingleTextSection(sections.get('instructions'), 'Instructions', errors);
+    const skillHint = parseOptionalTextSection(sections.get('skill hint'));
     const outputSchema = parseOutputSection(sections.get('output contract'), errors);
     const applyMethod = parseSingleTextSection(sections.get('apply method'), 'Apply Method', errors);
     const applyParams = parseApplyParamsSection(sections.get('apply params'), errors);
@@ -59,6 +60,7 @@ export function parseRecipe(source: string, sourcePath: string): ParsedRecipe {
         trigger: trigger!,
         inputs,
         instructions: instructions!,
+        skillHint,
         outputSchema: outputSchema!,
         applyMethod: applyMethod!,
         applyParams,
@@ -184,6 +186,11 @@ function parseSingleTextSection(text: string | undefined, label: string, errors:
         errors.push(`Missing or empty # ${label} section`);
         return undefined;
     }
+    return text.trim();
+}
+
+function parseOptionalTextSection(text: string | undefined): string | undefined {
+    if (!text || text.trim().length === 0) return undefined;
     return text.trim();
 }
 

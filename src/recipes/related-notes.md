@@ -50,6 +50,9 @@ changed by verbosity.
 
 Do not return markdown, commentary, or code fences. Return raw JSON only.
 
+# Skill Hint
+Use vault__searchVault for exact-word matches and muninn__notesLike for "notes like X". Never confuse the two families; only suggest notes the retrieval calls return.
+
 # Output Contract
 {
   "type": "object",
