@@ -60,10 +60,11 @@ export async function readPdfText(
 
 async function loadPdfParse(): Promise<(buffer: Buffer) => Promise<PdfParseData>> {
     try {
-        const mod = await import('pdf-parse');
-        // pdf-parse v1 is a CommonJS `module.exports = fn`; the @types/pdf-parse
-        // declaration surfaces it as `export = PdfParse`, so the namespace import
-        // exposes `.default`.
+        // pdf-parse v1.1.1's index.js has a debug block that tries to read
+        // './test/data/05-versions-space.pdf' when module.parent is undefined,
+        // which fires on ES-module/bundled import. Import the inner parser
+        // directly to bypass the broken debug entrypoint.
+        const mod = await import('pdf-parse/lib/pdf-parse.js');
         return (mod as unknown as { default: (buffer: Buffer) => Promise<PdfParseData> }).default;
     } catch (e) {
         throw new Error(`pdf-parse is unavailable: ${(e as Error).message}`);

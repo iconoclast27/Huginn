@@ -15,3 +15,7 @@ Chat scroll position resets on click inside the chat frame. New open finding in 
 ## R27 (2026-12-09)
 
 Chat interface frame visual polish — design task. New open finding in canonical docket; target style must be ruled before CSS/DOM implementation in `Huginn/src/ui/chat-view.ts` and `Huginn/styles.css`. Smoke-owed.
+
+## R28 (2026-12-09)
+
+`vault__readPdfText` fails in Obsidian because `pdf-parse` v1.1.1 tries to read its internal test file on import. Fix landed 2026-12-09: import the inner parser directly from `pdf-parse/lib/pdf-parse.js` in `Huginn/src/harness/pdf.ts` and add local type declaration at `Huginn/src/types/pdf-parse.d.ts`. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
