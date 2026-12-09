@@ -19,9 +19,11 @@ User wants to research a topic on the web and save the findings as atomic notes 
 # Instructions
 Research question class: gather web sources and save one-claim atomic notes.
 
+CRITICAL: this skill is accessed ONLY through the knowledge__research tool in the tool list. Do not try to perform research by calling web__search, web__searxng, or web__readUrl directly; route everything through knowledge__research.
+
 Use knowledge__research in two phases:
-1. phase:"plan" — read-only. Pass the topic and an optional query. It searches the web and returns a plan with candidate sources.
-2. phase:"write" — gated mutation (AUTOAPPROVE downgrades to ASK because it reads from the web). Only call this when the user explicitly asks to save notes, or after showing the plan and getting confirmation. It searches, reads URLs, summarizes them into atomic notes, and writes them to Knowledge/{topic}/.
+1. phase:"plan" — read-only. Call knowledge__research with the user's topic and, if useful, a query. It searches the web and returns a plan with candidate sources. Always present this plan to the user before saving anything.
+2. phase:"write" — gated mutation (AUTOAPPROVE downgrades to ASK because it reads from the web). Only call knowledge__research with phase:"write" when the user explicitly asks to save notes, or after showing the plan and getting confirmation. It searches, reads URLs, summarizes them into atomic notes, and writes them to Knowledge/{topic}/.
 
 Each atomic note has frontmatter (topic, sources with url/title/retrieved/claim, atomic_note) and a body with one claim plus a mandatory ## Sources section.
 

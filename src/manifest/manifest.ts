@@ -205,7 +205,7 @@ export const MANIFEST: readonly ManifestVerb[] = [
     // --- Knowledge research: ADR 14 two-phase hybrid (plan read-only, write gated web-class mutation) ---
     {
         name: 'knowledge__research',
-        description: 'Research a topic on the web in two phases. phase:"plan" searches the web and returns a read-only plan with sources. phase:"write" is a gated mutation that searches, reads URLs, summarizes them into one-claim atomic notes, and writes them to Knowledge/{topic}/. Because write phase reads from the web, AUTOAPPROVE downgrades to ASK. Always cite URLs for every source you mention.',
+        description: 'RESEARCH TOOL — use this for every web-research request. Two phases: phase:"plan" searches the web and returns a read-only plan with sources (call this first); phase:"write" is a gated mutation that searches, reads URLs, summarizes them into one-claim atomic notes, and writes them to Knowledge/{topic}/. Because write phase reads from the web, AUTOAPPROVE downgrades to ASK. Always cite URLs for every source you mention.',
         parameters: {
             type: 'object',
             properties: {
