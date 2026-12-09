@@ -141,11 +141,11 @@ export async function routeThroughGate(
     // the ROUTER enforces it, so a client-wiring slip cannot quietly gate a read.
     const verb = MANIFEST.find((v) => v.name === name);
     if (verb === undefined) return { decision: 'not-gated' };
-    // ADR 14: knowledge__research plan phase is read-only and ungated, even though
-    // the verb as a whole is mutation:true because its write phase creates notes.
+    // ADR 14 + Addendum A: knowledge__research plan/harvest/mine phases are read-only
+    // and ungated; only phase:"write" creates vault notes and is gated.
     const resolved = (request.output ?? {}) as Record<string, unknown>;
     const phase = typeof resolved.phase === 'string' ? resolved.phase : '';
-    if (name === 'knowledge__research' && phase === 'plan') return { decision: 'not-gated' };
+    if (name === 'knowledge__research' && ['plan', 'harvest', 'mine'].includes(phase)) return { decision: 'not-gated' };
     if (!verb.mutation) return { decision: 'not-gated' };
 
     if (policy.mode === 'NEVER') {

@@ -6,7 +6,7 @@ in Huginn go on that docket and stay there until investigated. Huginn keeps no i
 
 ## R25 (2026-12-09)
 
-Knowledge research feature — implementation landed in Huginn; fixes applied 2026-12-09 and shipped in 0.1.0-test.17 for parent-folder creation (`Huginn/src/harness/vault-helpers.ts` + `surface.ts`), the write-phase "No changes." diff (`Huginn/src/harness/gate.ts`), and model denial of the tool (strengthened teach text in `chat.ts`, `bundled.ts`/`knowledge-research.md` `# Skill Hint`, and `manifest.ts`). Model still hallucinated a "not a manifest mutation" block for phase:"plan"; fixed in `src/chat/turn.ts` so `not-gated` is treated as approval and the plan call executes. New fixtures `H-f57`/`H-f58`; machine line 31 × GREEN exit 0 + `npm run typecheck` exit 0. Smoke-owed.
+Knowledge research feature — implementation landed in Huginn. Initial fixes (parent-folder creation, write-phase diff, model teach) shipped in 0.1.0-test.17. Staged pipeline redesign landed 2026-12-10 per ADR-14 Addendum A: `knowledge__research` now has four phases (`plan` → `harvest` → `mine` → `write`), with `PROMPT.md` and `HARVEST/` artifacts stored in `Knowledge/{topic}/`. Plan creates/updates `PROMPT.md`; harvest fetches top 5 sources as plain text; mine synthesizes cross-source atomic notes; write creates the notes and marks prompt as `mined`. Continuation-as-refocus supported by re-running `plan` with a new query on the same topic. Only `write` is gated. Model teach updated in `chat.ts`, `bundled.ts`/`knowledge-research.md`, and `manifest.ts`. New/extended fixtures `H-f56`/`H-f60`; fixture chain 32 × GREEN exit 0 + `npm run typecheck` exit 0. Smoke-owed; no release cut pending review.
 
 ## R26 (2026-12-09)
 

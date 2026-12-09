@@ -222,13 +222,15 @@ export const MANIFEST: readonly ManifestVerb[] = [
     // --- Knowledge research: ADR 14 two-phase hybrid (plan read-only, write gated web-class mutation) ---
     {
         name: 'knowledge__research',
-        description: 'Research tool for saving findings as atomic vault notes. Step 1: call with phase:"plan", topic, and optional query to get a read-only plan with sources. Step 2: summarize the plan for the user and ask if they want notes saved. Step 3: only if the user agrees, call again with phase:"write" and the same topic to create atomic notes under Knowledge/{topic}/. The write phase is a gated web-class mutation, so AUTOAPPROVE downgrades to ASK. Always cite URLs for every source you mention.',
+        description: 'Research tool for saving findings as atomic vault notes. Four phases: (1) phase:"plan" searches the web and returns candidate sources, while saving the research prompt to Knowledge/{topic}/PROMPT.md. (2) phase:"harvest" fetches the top 5 sources as plain text into Knowledge/{topic}/HARVEST/. (3) phase:"mine" reads the harvest and existing notes, then returns proposed atomic notes for review. (4) phase:"write" creates the atomic notes under Knowledge/{topic}/. Only phase:"write" is a gated web-class mutation (AUTOAPPROVE downgrades to ASK). Always cite URLs for every source you mention.',
         parameters: {
             type: 'object',
             properties: {
                 topic: { type: 'string', description: 'research topic used as the folder name under Knowledge/' },
-                phase: { type: 'string', description: '"plan" for read-only research plan, "write" for gated atomic-note creation' },
+                phase: { type: 'string', description: '"plan" for read-only research plan, "harvest" to fetch sources, "mine" to synthesize proposed notes, "write" for gated atomic-note creation' },
                 query: { type: 'string', description: 'optional search query; defaults to the topic' },
+                question: { type: 'string', description: 'optional user-facing research question; defaults to the query/topic' },
+                notes: { type: 'array', description: 'optional array of proposed atomic notes for phase:"write" — each object has {title, claim, sources: [{url, title, retrieved, claim}]}. If omitted, write re-runs mine internally.' },
             },
             required: ['topic', 'phase'],
         },

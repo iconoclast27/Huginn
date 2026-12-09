@@ -13,6 +13,11 @@ import {
     normalizeKnowledgeFolder,
     slugifyTitle,
     buildAtomicNotePath,
+    buildPromptPath,
+    buildHarvestPath,
+    buildPromptContent,
+    parsePromptContent,
+    buildHarvestFrontmatter,
     buildAtomicNoteFrontmatter,
     buildAtomicNoteBody,
 } from '../harness/knowledge-helpers.ts';
@@ -64,6 +69,35 @@ function main(): void {
     check('V5 body has Sources heading', body.includes('## Sources'));
     check('V5 body cites source url', body.includes('https://example.invalid'));
     check('V5 body cites source title', body.includes('Example'));
+
+    // V6 — PROMPT.md path and content helpers (ADR-14 Addendum A)
+    {
+        check('V6 prompt path shape', buildPromptPath('Knowledge/', 'My Topic') === 'Knowledge/My Topic/PROMPT.md');
+        const prompt = {
+            topic: 'My Topic',
+            question: 'What is X?',
+            query: 'X overview',
+            created: '2026-12-10T00:00:00.000Z',
+            status: 'in-progress' as const,
+            focuses: ['X overview'],
+        };
+        const pc = buildPromptContent(prompt);
+        check('V6 prompt content has question', pc.includes('What is X?'));
+        check('V6 prompt content has focuses', pc.includes('X overview'));
+        check('V6 prompt content has status', pc.includes('status: in-progress'));
+        const parsed = parsePromptContent(pc);
+        check('V6 parse round-trips topic', parsed?.topic === 'My Topic', JSON.stringify(parsed));
+        check('V6 parse round-trips focuses', parsed?.focuses.length === 1 && parsed.focuses[0] === 'X overview', JSON.stringify(parsed));
+    }
+
+    // V7 — HARVEST path and frontmatter helpers (ADR-14 Addendum A)
+    {
+        const hp = buildHarvestPath('Knowledge/', 'My Topic', 'https://example.invalid/path?q=1');
+        check('V7 harvest path shape', hp === 'Knowledge/My Topic/HARVEST/example.invalid-path.md', hp);
+        const hf = buildHarvestFrontmatter({ url: 'https://example.invalid', title: 'Example', retrieved: '2026-12-10T00:00:00.000Z' });
+        check('V7 harvest frontmatter has url', hf.includes('url: "https://example.invalid"'));
+        check('V7 harvest frontmatter has retrieved', hf.includes('retrieved: 2026-12-10T00:00:00.000Z'));
+    }
 
     console.log(failures === 0 ? '[F56] VERDICT: GREEN' : `[F56] VERDICT: RED — ${failures} failure(s)`);
     process.exit(failures === 0 ? 0 : 1);

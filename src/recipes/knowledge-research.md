@@ -31,7 +31,7 @@ Each atomic note has frontmatter (topic, sources with url/title/retrieved/claim,
 After writing, you may read the saved notes with knowledge__read or list them with knowledge__list.
 
 # Skill Hint
-Use knowledge__research for research that produces saved notes. Follow the plan → summarize → ask → write flow from the system guidelines; never call phase:"write" without the user's explicit yes.
+Use knowledge__research for research that produces saved notes. Run all four phases in order: plan → harvest → mine → write. Plan saves the prompt to Knowledge/{topic}/PROMPT.md and returns candidate sources. Harvest fetches the top 5 sources into Knowledge/{topic}/HARVEST/. Mine returns proposed atomic notes. Write creates the notes and is the only gated phase. Never call phase:"write" without the user's explicit yes.
 
 # Output Contract
 {

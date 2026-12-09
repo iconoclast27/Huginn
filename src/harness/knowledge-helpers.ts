@@ -20,6 +20,22 @@ export interface AtomicNotePayload {
     sources: KnowledgeSource[];
 }
 
+export interface ResearchPrompt {
+    topic: string;
+    question: string;
+    query: string;
+    created: string;
+    status: 'in-progress' | 'mined';
+    focuses: string[];
+}
+
+export interface HarvestEntry {
+    url: string;
+    title: string;
+    retrieved: string;
+    text: string;
+}
+
 export function normalizeKnowledgeFolder(folder: string): string {
     const trimmed = folder.trim().replace(/\/+$/, '');
     return trimmed ? `${trimmed}/` : '';
@@ -37,6 +53,115 @@ export function buildAtomicNotePath(folder: string, topic: string, title: string
     const base = normalizeKnowledgeFolder(folder);
     const safeTopic = topic.replace(/[\\/:*?"<>|]/g, '_').trim();
     return `${base}${safeTopic}/${slugifyTitle(title)}.md`;
+}
+
+export function buildPromptPath(folder: string, topic: string): string {
+    const base = normalizeKnowledgeFolder(folder);
+    const safeTopic = topic.replace(/[\\/:*?"<>|]/g, '_').trim();
+    return `${base}${safeTopic}/PROMPT.md`;
+}
+
+export function buildHarvestDir(folder: string, topic: string): string {
+    const base = normalizeKnowledgeFolder(folder);
+    const safeTopic = topic.replace(/[\\/:*?"<>|]/g, '_').trim();
+    return `${base}${safeTopic}/HARVEST/`;
+}
+
+export function buildHarvestPath(folder: string, topic: string, url: string): string {
+    const dir = buildHarvestDir(folder, topic);
+    let slug: string;
+    try {
+        const u = new URL(url);
+        slug = `${u.hostname}-${slugifyTitle(u.pathname)}`;
+    } catch {
+        slug = slugifyTitle(url);
+    }
+    return `${dir}${slug.slice(0, 100)}.md`;
+}
+
+function escapeYaml(value: string): string {
+    return value
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"')
+        .replace(/\n/g, '\\n');
+}
+
+export function buildPromptContent(prompt: ResearchPrompt): string {
+    const lines: string[] = ['---'];
+    lines.push(`topic: ${yamlScalar(prompt.topic)}`);
+    lines.push(`question: ${yamlScalar(prompt.question)}`);
+    lines.push(`query: ${yamlScalar(prompt.query)}`);
+    lines.push(`created: ${prompt.created}`);
+    lines.push(`status: ${prompt.status}`);
+    lines.push('focuses:');
+    for (const f of prompt.focuses) {
+        lines.push(`  - ${yamlScalar(f)}`);
+    }
+    lines.push('---');
+    lines.push('');
+    lines.push(`# Research question`);
+    lines.push(prompt.question);
+    lines.push('');
+    lines.push(`# Search query`);
+    lines.push(prompt.query);
+    lines.push('');
+    if (prompt.focuses.length > 0) {
+        lines.push(`# Continuation focuses`);
+        for (let i = 0; i < prompt.focuses.length; i++) {
+            lines.push(`${i + 1}. ${prompt.focuses[i]}`);
+        }
+        lines.push('');
+    }
+    lines.push(`# Status`);
+    lines.push(prompt.status);
+    return lines.join('\n') + '\n';
+}
+
+export function parsePromptContent(content: string): ResearchPrompt | null {
+    const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+    if (!frontmatterMatch) return null;
+    const lines = frontmatterMatch[1].split('\n');
+    const map: Record<string, string> = {};
+    const focuses: string[] = [];
+    let inFocuses = false;
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('focuses:')) {
+            inFocuses = true;
+            continue;
+        }
+        if (inFocuses) {
+            if (trimmed.startsWith('- ')) {
+                focuses.push(trimmed.slice(2).trim());
+                continue;
+            }
+            inFocuses = false;
+        }
+        const colon = line.indexOf(':');
+        if (colon !== -1) {
+            const key = line.slice(0, colon).trim();
+            const value = line.slice(colon + 1).trim();
+            map[key] = value;
+        }
+    }
+    if (!map.topic || !map.question) return null;
+    return {
+        topic: map.topic,
+        question: map.question,
+        query: map.query ?? map.question,
+        created: map.created ?? new Date().toISOString(),
+        status: map.status === 'mined' ? 'mined' : 'in-progress',
+        focuses,
+    };
+}
+
+export function buildHarvestFrontmatter(entry: Omit<HarvestEntry, 'text'>): string {
+    const lines: string[] = ['---'];
+    lines.push(`url: ${yamlScalar(entry.url)}`);
+    lines.push(`title: ${yamlScalar(entry.title)}`);
+    lines.push(`retrieved: ${entry.retrieved}`);
+    lines.push('---');
+    return lines.join('\n') + '\n\n';
 }
 
 function yamlScalar(value: string): string {
