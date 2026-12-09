@@ -202,6 +202,53 @@ export const MANIFEST: readonly ManifestVerb[] = [
         surface: 'web',
     },
 
+    // --- Knowledge research: ADR 14 two-phase hybrid (plan read-only, write gated web-class mutation) ---
+    {
+        name: 'knowledge__research',
+        description: 'Research a topic on the web in two phases. phase:"plan" searches the web and returns a read-only plan with sources. phase:"write" is a gated mutation that searches, reads URLs, summarizes them into one-claim atomic notes, and writes them to Knowledge/{topic}/. Because write phase reads from the web, AUTOAPPROVE downgrades to ASK. Always cite URLs for every source you mention.',
+        parameters: {
+            type: 'object',
+            properties: {
+                topic: { type: 'string', description: 'research topic used as the folder name under Knowledge/' },
+                phase: { type: 'string', description: '"plan" for read-only research plan, "write" for gated atomic-note creation' },
+                query: { type: 'string', description: 'optional search query; defaults to the topic' },
+            },
+            required: ['topic', 'phase'],
+        },
+        mutation: true,
+        surface: 'web',
+    },
+    {
+        name: 'knowledge__add',
+        description: 'Add a single atomic note to the vault at Knowledge/{topic}/{title}.md. The note carries frontmatter (topic, sources, atomic_note) and a body with one claim plus a ## Sources section. Gated mutation.',
+        parameters: {
+            type: 'object',
+            properties: {
+                topic: { type: 'string', description: 'topic folder name under Knowledge/' },
+                title: { type: 'string', description: 'short title for the atomic note (slugified for the file name)' },
+                atomic_note: { type: 'string', description: 'one claim, 1-3 paragraphs' },
+                sources: { type: 'array', description: 'array of source objects {url, title, retrieved, claim}' },
+            },
+            required: ['topic', 'title', 'atomic_note', 'sources'],
+        },
+        mutation: true,
+        surface: 'official',
+    },
+    {
+        name: 'knowledge__read',
+        description: 'Read one atomic knowledge note at a vault-relative path. Use this to recall a previously saved atomic note.',
+        parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative path to the atomic note' } }, required: ['path'] },
+        mutation: false,
+        surface: 'official',
+    },
+    {
+        name: 'knowledge__list',
+        description: 'List knowledge topics (no topic param) or the atomic notes inside one topic folder.',
+        parameters: { type: 'object', properties: { topic: { type: 'string', description: 'optional topic folder name; omit to list topics' } } },
+        mutation: false,
+        surface: 'official',
+    },
+
     // --- Write set: EXACTLY the families D-4's gate law covers (Design Report §1) ---
     {
         name: 'vault__create',
@@ -280,14 +327,14 @@ export const MANIFEST: readonly ManifestVerb[] = [
     },
     {
         name: 'web__openViewer',
-        description: 'Open the Obsidian Web Viewer. If a URL is provided, the viewer is opened and the URL is offered for the user to navigate to (the underlying palette command has no URL parameter).',
-        parameters: { type: 'object', properties: { url: { type: 'string', description: 'optional absolute http(s) URL to show in the web viewer' } } },
+        description: 'Open the Obsidian Web Viewer. If url is provided, open that page directly; otherwise just open or focus the web viewer.',
+        parameters: { type: 'object', properties: { url: { type: 'string', description: 'absolute http(s) URL to show in the web viewer (optional; without it the viewer just opens/focuses)' } } },
         mutation: false,
         surface: 'web',
     },
     {
         name: 'web__saveViewerToVault',
-        description: 'Save the currently displayed Web Viewer page into the vault. The web viewer must already be open.',
+        description: 'Save the currently displayed Web Viewer page into the vault. The web viewer must already be open and loaded; call web__openViewer first if needed.',
         parameters: { type: 'object', properties: {} },
         mutation: false,
         surface: 'web',

@@ -92,7 +92,13 @@ export async function routeThroughGate(
     // Read families are never gated under ANY mode (Design Report §2, D-1/D-4):
     // the ROUTER enforces it, so a client-wiring slip cannot quietly gate a read.
     const verb = MANIFEST.find((v) => v.name === name);
-    if (verb === undefined || !verb.mutation) return { decision: 'not-gated' };
+    if (verb === undefined) return { decision: 'not-gated' };
+    // ADR 14: knowledge__research plan phase is read-only and ungated, even though
+    // the verb as a whole is mutation:true because its write phase creates notes.
+    const resolved = (request.output ?? {}) as Record<string, unknown>;
+    const phase = typeof resolved.phase === 'string' ? resolved.phase : '';
+    if (name === 'knowledge__research' && phase === 'plan') return { decision: 'not-gated' };
+    if (!verb.mutation) return { decision: 'not-gated' };
 
     if (policy.mode === 'NEVER') {
         return {
@@ -113,7 +119,9 @@ export async function routeThroughGate(
             notice: `auto-approved (YOLO mode): the '${name}' change was applied without a pause.`,
         };
     }
-    if (policy.mode === 'AUTOAPPROVE' && policy.externalReadingThisTurn !== true) {
+    // D-13 extension (ADR 14): any web-class mutation downgrades AUTOAPPROVE to ASK.
+    const isWebClassMutation = verb.surface === 'web' && verb.mutation;
+    if (policy.mode === 'AUTOAPPROVE' && policy.externalReadingThisTurn !== true && !isWebClassMutation) {
         return {
             decision: 'approved',
             notice: `auto-approved (AUTOAPPROVE mode; no external reading this turn): the '${name}' change was applied without a pause.`,

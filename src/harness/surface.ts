@@ -40,10 +40,13 @@ import { searchVaultImpl, notesLikeAnswer } from './core-search.ts';
 import { searchDuckDuckGo, searchSearxng } from './web-search.ts';
 import { readImage } from './image.ts';
 import { readPdfText } from './pdf.ts';
+import { normalizeKnowledgeFolder, buildAtomicNotePath, buildAtomicNoteFrontmatter, buildAtomicNoteBody } from './knowledge-helpers.ts';
 import type { VaultReader } from './obsidian-vault.ts';
 import type { MuninnApi, SemanticSearchResult, Hit } from '../muninn-api.ts';
 import type { TurnExecutor } from '../chat/turn.ts';
 import type { HuginnSettings } from '../settings.ts';
+import type { AtomicNotePayload, KnowledgeSource } from './knowledge-helpers.ts';
+import type { ChatLlmClient } from '../llm/client.ts';
 
 const FOLDER_LIST_CAP = 200;
 const BODY_CAP = 8000;
@@ -83,7 +86,7 @@ export interface SurfaceRead {
  *   a vault where Muninn was loaded and ready. The ride therefore re-reads the
  *   accessor at every call; null still answers honestly (absent/skew).
  */
-export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | null, getSettings: () => HuginnSettings): Record<string, TurnExecutor> {
+export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | null, getSettings: () => HuginnSettings, getLlmClient: () => ChatLlmClient | null = () => null): Record<string, TurnExecutor> {
     const reader: VaultReader = new ObsidianVaultReader(app);
 
     const guard = (name: string, body: () => Promise<{ content: string; isError?: boolean }>): Promise<{ content: string; isError?: boolean }> => {
@@ -247,14 +250,41 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         return runPalette(paletteCommandIds['vault__openBacklinks']);
     };
     impls['web__openViewer'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
-        const out = runPalette(paletteCommandIds['web__openViewer']);
         const url = a.url && typeof a.url === 'string' ? String(a.url).trim() : '';
-        if (url) {
-            return { content: `${out.content} URL to navigate to: ${url}` };
+        if (!url) {
+            // No URL: just open/focus the web viewer the same way the palette
+            // command does.
+            return runPalette(paletteCommandIds['web__openViewer']);
         }
-        return out;
+        try {
+            // Prefer the official Web Viewer plugin API when available (core plugin,
+            // desktop only). It accepts a URL directly and opens in a tab.
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const internal = (app as any).internal as Record<string, { plugin?: { openUrl?: (u: string, newLeaf?: boolean, active?: boolean) => void } }> | undefined;
+            const plugin = internal?.['webviewer']?.plugin;
+            const openUrl = plugin?.openUrl;
+            if (typeof openUrl === 'function') {
+                openUrl.call(plugin, url, false, true);
+                return { content: `Opened the Web Viewer at '${url}'.` };
+            }
+            // Fallback: open a webviewer leaf directly via setViewState.
+            const leaf = app.workspace.getLeaf(false);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await leaf.setViewState({ type: 'webviewer', state: { url, navigate: true }, active: true } as any);
+            return { content: `Opened the Web Viewer at '${url}'.` };
+        } catch (e) {
+            return { content: `could not open the Web Viewer at '${url}': ${(e as Error).message}.`, isError: true };
+        }
     };
     impls['web__saveViewerToVault'] = async (_a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        // The palette command saves whichever web-viewer leaf is currently
+        // active. We focus an existing web-viewer leaf first so the command
+        // operates on the right content.
+        const webLeaves = app.workspace.getLeavesOfType('webviewer');
+        if (webLeaves.length > 0) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await app.workspace.setActiveLeaf(webLeaves[0] as any, { focus: true });
+        }
         return runPalette(paletteCommandIds['web__saveViewerToVault']);
     };
 
@@ -339,6 +369,128 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
     impls['vault__createFolder'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         await app.vault.createFolder(String(a.path));
         return { content: `Created folder '${String(a.path)}'.` };
+    };
+
+    // --- knowledge research: ADR 14 two-phase hybrid ---
+    async function runKnowledgeResearch(a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> {
+        const settings = getSettings();
+        if (!settings.webEnabled) {
+            return { content: 'web reading is disabled (setting off) — knowledge research cannot fetch sources.', isError: true };
+        }
+        const topic = String(a.topic).trim();
+        if (!topic) return { content: 'knowledge__research requires a non-empty topic.', isError: true };
+        const phase = String(a.phase).trim().toLowerCase();
+        const query = typeof a.query === 'string' && a.query.trim().length > 0 ? a.query.trim() : topic;
+
+        if (phase === 'plan') {
+            const search = await impls['web__search']({ query });
+            if (search.isError) return search;
+            return { content: `Research plan for '${topic}' (read-only):\n\n${search.content}\n\nTo write atomic notes, call knowledge__research again with phase:"write" and the same topic.` };
+        }
+        if (phase !== 'write') {
+            return { content: `invalid phase '${phase}' for knowledge__research — use 'plan' or 'write'.`, isError: true };
+        }
+
+        const llmClient = getLlmClient();
+        if (!llmClient) return { content: 'knowledge__research write phase needs a chat LLM client, but none is wired.', isError: true };
+        const search = await impls['web__search']({ query });
+        if (search.isError) return search;
+        const urls = extractUrls(search.content).slice(0, 3);
+        if (urls.length === 0) return { content: `No URLs found in search results for '${topic}' — nothing to summarize.`, isError: true };
+
+        const created: string[] = [];
+        for (const url of urls) {
+            const read = await impls['web__readUrl']({ url });
+            if (read.isError) continue;
+            const note = await summarizeWebPage(llmClient, topic, url, read.content);
+            if (!note) continue;
+            const payload: AtomicNotePayload = {
+                topic,
+                title: note.title,
+                atomic_note: note.claim,
+                sources: [{ url, title: note.sourceTitle, retrieved: new Date().toISOString(), claim: note.claim }],
+            };
+            const notePath = buildAtomicNotePath(settings.knowledgeFolder, topic, note.title);
+            const noteContent = buildAtomicNoteFrontmatter(payload) + buildAtomicNoteBody(payload);
+            const write = await impls['vault__create']({ path: notePath, content: noteContent });
+            if (write.isError) continue;
+            created.push(notePath);
+        }
+        if (created.length === 0) return { content: `knowledge__research write phase could not create any atomic notes for '${topic}'.`, isError: true };
+        return { content: `Created ${created.length} atomic note(s) for '${topic}':\n${created.map((p) => `- ${p}`).join('\n')}` };
+    }
+
+    function extractUrls(text: string): string[] {
+        const re = /https?:\/\/[^\s<>"{}|\\^`\[\]]+/g;
+        const found = new Set<string>();
+        for (const m of text.matchAll(re)) {
+            let u = m[0].replace(/[.,;:!?)]+$/, '');
+            found.add(u);
+        }
+        return [...found];
+    }
+
+    interface SummarizedNote { title: string; claim: string; sourceTitle: string; }
+
+    async function summarizeWebPage(client: ChatLlmClient, topic: string, url: string, pageText: string): Promise<SummarizedNote | null> {
+        const prompt = `You are a research assistant. Given the web page text below and the topic "${topic}", produce exactly one atomic note: a single concise claim (1-3 paragraphs) supported by the page. Return ONLY a JSON object with keys "title" (short note title), "claim" (the atomic claim), and "sourceTitle" (page title or short description). No markdown fences.\n\nPage text (from ${url}):\n\n${pageText.slice(0, 4000)}`;
+        const raw = await client.complete(prompt);
+        if (!raw) return null;
+        const jsonText = raw.replace(/^```(?:json)?\s*([\s\S]*?)```\s*$/, '$1').trim();
+        try {
+            const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+            const title = typeof parsed.title === 'string' ? parsed.title : `${topic} — source`;
+            const claim = typeof parsed.claim === 'string' ? parsed.claim : 'No claim extracted.';
+            const sourceTitle = typeof parsed.sourceTitle === 'string' ? parsed.sourceTitle : title;
+            return { title, claim, sourceTitle };
+        } catch {
+            return { title: `${topic} — source`, claim: raw.slice(0, 800).trim(), sourceTitle: `${topic} — source` };
+        }
+    }
+
+    impls['knowledge__research'] = (a) => runKnowledgeResearch(a);
+    impls['knowledge__add'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const settings = getSettings();
+        const topic = String(a.topic).trim();
+        const title = String(a.title).trim();
+        const atomic_note = String(a.atomic_note).trim();
+        const sources = Array.isArray(a.sources) ? (a.sources as KnowledgeSource[]) : [];
+        if (!topic || !title || !atomic_note) {
+            return { content: 'knowledge__add requires topic, title, and atomic_note.', isError: true };
+        }
+        const notePath = buildAtomicNotePath(settings.knowledgeFolder, topic, title);
+        const payload: AtomicNotePayload = {
+            topic,
+            title,
+            atomic_note,
+            sources: sources.map((s) => ({
+                url: String(s.url ?? ''),
+                title: String(s.title ?? ''),
+                retrieved: String(s.retrieved ?? new Date().toISOString()),
+                claim: String(s.claim ?? ''),
+            })),
+        };
+        const content = buildAtomicNoteFrontmatter(payload) + buildAtomicNoteBody(payload);
+        return impls['vault__create']({ path: notePath, content });
+    };
+    impls['knowledge__read'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        return impls['vault__readNote']({ path: String(a.path) });
+    };
+    impls['knowledge__list'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const settings = getSettings();
+        const baseFolder = normalizeKnowledgeFolder(settings.knowledgeFolder).replace(/\/$/, '');
+        const topic = typeof a.topic === 'string' ? a.topic.trim() : '';
+        if (!topic) {
+            const base = app.vault.getFolderByPath(baseFolder);
+            if (!base || !(base instanceof TFolder)) return { content: `No knowledge folder '${baseFolder}' found.`, isError: true };
+            const topics = base.children.filter((c) => c instanceof TFolder).map((c) => c.name).sort();
+            return { content: topics.length > 0 ? `Knowledge topics:\n${topics.join('\n')}` : 'No knowledge topics yet.' };
+        }
+        const topicPath = `${baseFolder}/${topic}`;
+        const tf = app.vault.getFolderByPath(topicPath);
+        if (!tf || !(tf instanceof TFolder)) return { content: `No topic folder '${topicPath}' found.`, isError: true };
+        const notes = tf.children.filter((c) => c instanceof TFile && c.path.endsWith('.md')).map((c) => c.path).sort();
+        return { content: notes.length > 0 ? `Atomic notes in '${topic}':\n${notes.join('\n')}` : `No atomic notes in '${topic}'.` };
     };
 
     // The guard wraps every impl: a thrown Obsidian failure becomes a

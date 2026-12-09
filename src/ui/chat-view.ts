@@ -83,7 +83,15 @@ export class HuginnChatView extends ItemView {
         this.render();
         await this.refreshContext();
         this.activeLeafChangeRef = this.app.workspace.on('active-leaf-change', () => {
-            void this.refreshContext(false);
+            // Only refresh the context when the new active leaf actually has a
+            // vault file. If the chat view itself (or a web viewer, or other
+            // non-file leaf) becomes active, getActiveFile() returns null and
+            // we would clobber the real active note that is still open in
+            // another leaf. The header is reconciled at send time anyway.
+            const file = this.app.workspace.getActiveFile();
+            if (file && typeof file === 'object' && 'path' in file) {
+                void this.refreshContext(false);
+            }
         });
     }
 
@@ -192,10 +200,21 @@ export class HuginnChatView extends ItemView {
             // currently active note. This is useful for multi-note workflows where
             // the user wants to shift context without losing the conversation.
             const nonSystem = this.session.messages.filter((m) => m.role !== 'system');
-            this.session = {
-                ...fresh,
-                messages: [...fresh.messages, ...nonSystem],
-            };
+            if (fresh.activeNotePath === null && this.session.activeNotePath !== null) {
+                // The active leaf has no file (chat view itself, web viewer, etc.).
+                // Preserve the last known active note rather than replacing it
+                // with "No active note open." — the real note is still open in
+                // another leaf and will be reconciled at send time.
+                this.session = {
+                    ...this.session,
+                    messages: [...this.session.messages.filter((m) => m.role === 'system'), ...nonSystem],
+                };
+            } else {
+                this.session = {
+                    ...fresh,
+                    messages: [...fresh.messages, ...nonSystem],
+                };
+            }
         }
         this.applySessionToDom();
     }
@@ -279,12 +298,14 @@ export class HuginnChatView extends ItemView {
                 // The question stays in the transcript even when the answer never lands.
                 this.session = { ...updatedSession, messages: [...updatedSession.messages, { role: 'user', content: text }] };
                 this.appendMessage('assistant', '[Interrupted]');
+                this.applySessionToDom();
                 return;
             }
             if (response === null) {
                 // Honest failure cause, never a fabrication (H-f26 doctrine inherited).
                 this.session = { ...updatedSession, messages: [...updatedSession.messages, { role: 'user', content: text }] };
                 this.appendMessage('assistant', '[No response from model]');
+                this.applySessionToDom();
                 return;
             }
             this.session = updatedSession;

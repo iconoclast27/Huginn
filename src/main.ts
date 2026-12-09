@@ -259,7 +259,7 @@ export default class HuginnPlugin extends Plugin {
                 // construction): services are built at registerView time (main.ts:85),
                 // before onLayoutReady's awaitMuninnReady assigns the door (main.ts:98) —
                 // a captured value was the H1 smoke's captured null (report.md:16/:35).
-                executors: createVerbExecutors(this.app, () => this.muninnApi ?? this.discoverMuninnApi(), () => this.settings),
+                executors: createVerbExecutors(this.app, () => this.muninnApi ?? this.discoverMuninnApi(), () => this.settings, () => this.chatClient),
                 readCurrent: createSurfaceRead(this.app).readCurrent,
                 getUserMemoryContext: async (scope?: string) => {
                     const ctx = await this.userMemory?.getContext(scope);
@@ -494,6 +494,17 @@ class HuginnSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.webSearxngUrl)
                 .onChange(async (value) => {
                     this.plugin.settings.webSearxngUrl = value.replace(/\/$/, '');
+                    await this.plugin.saveData(this.plugin.settings);
+                }));
+
+        new Setting(containerEl)
+            .setName('Knowledge folder')
+            .setDesc('Base vault-relative folder for atomic knowledge notes. Default: Knowledge/')
+            .addText((text) => text
+                .setPlaceholder('Knowledge/')
+                .setValue(this.plugin.settings.knowledgeFolder)
+                .onChange(async (value) => {
+                    this.plugin.settings.knowledgeFolder = value.replace(/\/$/, '') + '/';
                     await this.plugin.saveData(this.plugin.settings);
                 }));
 

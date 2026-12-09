@@ -134,7 +134,7 @@ async function main(): Promise<void> {
         const load = await loadRecipes(new NodeRecipeSource('src/recipes'));
         check(load.ok && load.errors.length === 0,
             `V2: the new catalog must load clean — errors ${JSON.stringify(load.errors)}`);
-        check(load.recipes.length === 6, `V2: six recipes load (H-f16 pins six) — got ${load.recipes.length}`);
+        check(load.recipes.length === 7, `V2: seven recipes load (H-f16 pins seven) — got ${load.recipes.length}`);
         const verbNames = MANIFEST.map((v) => v.name);
         for (const r of load.recipes) {
             check(verbNames.some((n) => r.instructions.includes(n)),

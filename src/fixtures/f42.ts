@@ -82,6 +82,9 @@ const GATED_SET = [
     'vault__delete',
     'vault__rename',
     'vault__createFolder',
+    // ADR 14: knowledge mutations
+    'knowledge__add',
+    'knowledge__research',
 ];
 
 function main(): void {
@@ -113,6 +116,8 @@ function main(): void {
         // R21 (2026-12-08): addressed palette/UI verbs — open/focus/reveal only, ungated
         'vault__openBacklinks', 'vault__openNote', 'vault__openProperties', 'vault__openTagPane',
         'web__openViewer', 'web__saveViewerToVault',
+        // ADR 14 (2026-12-09): knowledge read/list verbs are read-only
+        'knowledge__list', 'knowledge__read',
     ].sort().join('|');
     check('V4 ungated families present', ungatedActual === ungatedExpected,
         `got: ${ungatedActual}`);
@@ -126,8 +131,8 @@ function main(): void {
         typeof t.function.description === 'string' &&
         t.function.parameters.type === 'object' &&
         typeof t.function.parameters.properties === 'object'));
-    check('V5 mutation verbs require path', MANIFEST.every((v) =>
-        !v.mutation || (v.parameters.required ?? []).includes('path')));
+    check('V5 mutation verbs require path (vault writes) or are knowledge verbs', MANIFEST.every((v) =>
+        !v.mutation || v.name.startsWith('knowledge__') || (v.parameters.required ?? []).includes('path')));
 
     // V6 (the law sentence, Restart Ledger §2.2, re-anchored 2026-11-28 at the adr-03 label shift, pinned verbatim)
     const nl = MANIFEST.find((v) => v.name === 'muninn__notesLike');
@@ -152,11 +157,20 @@ function main(): void {
     // R21 palette-wrapper verbs are not command__* but still reach the palette surface
     // (executeCommandById, core-typings); vault__openNote reaches the official workspace API.
     const PALETTE_WRAPPER_VERBS = ['vault__openTagPane', 'vault__openProperties', 'vault__openBacklinks'];
+    // web__openViewer and web__saveViewerToVault are addressed UI verbs but
+    // they reach the web-viewer surface, not the core palette cast used by the
+    // other three wrappers; they legitimately flag 'web'.
     check('V8 the rest flag official',
         MANIFEST.every((v) =>
             v.name === 'vault__searchVault' || v.name.startsWith('command__') ||
             v.name === 'muninn__notesLike' || PALETTE_WRAPPER_VERBS.includes(v.name) ||
+            v.name.startsWith('web__') ||
             v.surface === 'official' || v.surface === 'web'));
+    check('V8 knowledge__research flags web', surfaceOf('knowledge__research') === 'web');
+    check('V8 knowledge__add/read/list flag official',
+        surfaceOf('knowledge__add') === 'official' &&
+        surfaceOf('knowledge__read') === 'official' &&
+        surfaceOf('knowledge__list') === 'official');
 
     // V9 (no second source of semantic truth; no door re-implementation)
     check('V9 no Huginn verb claims semantics',

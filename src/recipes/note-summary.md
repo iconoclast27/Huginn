@@ -27,6 +27,11 @@ This question is about one named note: it needs the read face alone. Do not
 route it through the retrieval families — exact-word retrieval (vault__searchVault)
 and similarity retrieval (muninn__notesLike) answer different question classes.
 
+If the user asks about a web page or wants the page opened in Obsidian's Web
+Viewer, call web__openViewer with the absolute http(s) URL in the url parameter.
+To save that page to the vault, first call web__openViewer with the URL, then
+call web__saveViewerToVault once the page has loaded.
+
 Return a JSON object with two fields only:
 - summary: the concise paragraph summary of the note's main ideas
 - confidence: a number from 0.0 to 1.0
