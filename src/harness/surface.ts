@@ -929,10 +929,13 @@ ${harvestContext}${existingContext}`;
 
     // The guard wraps every impl: a thrown Obsidian failure becomes a
     // machine-readable role:"tool" error (Design :43 — no exceptions reach
-    // the loop).
+    // the loop). R31 conform 2026-12-10: the wrapper FORWARDS the TurnExecutor
+    // context — runTurn's { onProgress } (turn.ts:366) reaches the impls, so
+    // knowledge__research progress notices surface live at the chat UI (H-f61
+    // pins the forward: its RED at the pre-conform HEAD measured seen=[]).
     const surface: Record<string, TurnExecutor> = {};
     Object.entries(impls).forEach(([name, impl]) => {
-        surface[name] = (a: Record<string, unknown>) => guard(name, () => impl(a));
+        surface[name] = (a: Record<string, unknown>, ctx?: TurnExecutorContext) => guard(name, () => impl(a, ctx));
     });
     return surface;
 }
