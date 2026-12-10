@@ -392,8 +392,9 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         return { content: `Created folder '${folderPath}'.` };
     };
 
-    // --- knowledge research: ADR 14 + Addendum B — single-call full pipeline ---
-    // The model does not control phases. Every call runs search → harvest →
+    // --- knowledge research: ADR 14 + Addendum C — iterative single-call full pipeline ---
+    // The model does not control phases. Every call runs broad search → line-of-
+    // enquiry extraction → focused searches → URL ranking/filtering → harvest →
     // mine → write internally. sourceCount controls harvest breadth.
     async function runKnowledgeResearch(a: Record<string, unknown>, ctx?: TurnExecutorContext): Promise<{ content: string; isError?: boolean }> {
         const settings = getSettings();
@@ -410,6 +411,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         const useSearxng = settings.knowledgeSearchEngine === 'searxng';
         const sourceCount = Math.max(1, Math.min(50, Number(a.sourceCount) > 0 ? Number(a.sourceCount) : 5));
         const progress = (text: string): void => ctx?.onProgress(text);
+        progress(`Starting research on '${topic}' — this may take a little while…`);
 
         async function doResearchSearch(searchQuery: string): Promise<{ content: string; isError?: boolean }> {
             if (useSearxng) {
@@ -418,10 +420,13 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             return impls['web__search']({ query: searchQuery });
         }
 
-        progress(`Researching '${topic}' — searching for up to ${sourceCount} sources…`);
-        const search = await doResearchSearch(query);
-        if (search.isError) return search;
-        const candidateUrls = extractUrls(search.content);
+        const llmClient = getLlmClient();
+        if (!llmClient) return { content: 'knowledge__research needs a chat LLM client, but none is wired.', isError: true };
+
+        progress(`Researching '${topic}' — running broad search to find lines of enquiry…`);
+        const broadSearch = await doResearchSearch(query);
+        if (broadSearch.isError) return broadSearch;
+        const broadUrls = extractUrls(broadSearch.content);
         const prompt = await loadOrCreatePrompt(folder, topic, query);
         const question = String(a.question ?? query);
         const updated: ResearchPrompt = {
@@ -433,10 +438,17 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         };
         await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(updated));
 
-        const urls = candidateUrls.slice(0, sourceCount);
+        progress(`Broad search returned ${broadUrls.length} URL(s). Planning focused searches…`);
+        const lines = await extractLinesOfEnquiry(llmClient, topic, broadSearch.content);
+        const searchQueries = [query, ...lines.map((l) => `${topic} ${l}`)];
+
+        progress(`Running ${searchQueries.length} focused search(es) to collect up to ${sourceCount} sources…`);
+        const rankedUrls = await collectAndRankUrls(searchQueries, doResearchSearch, broadUrls, sourceCount * 2);
+
+        const urls = rankedUrls.slice(0, sourceCount);
         if (urls.length === 0) return { content: `No sources found for '${topic}'.`, isError: true };
 
-        progress(`Search returned ${candidateUrls.length} candidate URL(s). Harvesting ${urls.length} source(s) for '${topic}'…`);
+        progress(`Selected ${urls.length} source(s) after filtering. Harvesting for '${topic}'…`);
         const existing = await listHarvestUrls(folder, topic);
         const fetched: { url: string; title: string; length: number }[] = [];
         for (const url of urls) {
@@ -467,8 +479,6 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         progress(`Harvested ${fetched.length} source(s). Synthesizing atomic notes for '${topic}'…`);
         const harvest = await loadHarvest(folder, topic);
         const existingNotes = await loadExistingAtomicNotes(folder, topic);
-        const llmClient = getLlmClient();
-        if (!llmClient) return { content: 'knowledge__research needs a chat LLM client, but none is wired.', isError: true };
         const notes = await mineAtomicNotes(llmClient, updated, harvest, existingNotes);
         if (notes.length === 0) return { content: `No atomic notes could be mined for '${topic}'.`, isError: true };
 
@@ -499,12 +509,126 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
 
         return {
             content: `Research complete for '${topic}':\n` +
-                `- Searched and found ${candidateUrls.length} candidate source(s)\n` +
+                `- Ran ${searchQueries.length} search(es) and found ${rankedUrls.length} unique candidate source(s)\n` +
                 `- Harvested ${fetched.length} source(s) into Knowledge/${topic}/HARVEST/\n` +
                 `- Synthesized ${notes.length} atomic note(s)\n` +
                 `- Created ${created.length} note(s):\n${created.map((p) => `  - ${p}`).join('\n')}\n\n` +
                 `Use knowledge__read or knowledge__list to inspect the saved notes.`,
         };
+    }
+
+    async function extractLinesOfEnquiry(client: ChatLlmClient, topic: string, searchResultText: string): Promise<string[]> {
+        const prompt = `You are a research planner. The user wants to research this topic: "${topic}".
+
+We have already run a broad web search. Below are the broad search results (titles, URLs, snippets).
+
+Your job is to identify 3-7 specific lines of enquiry (sub-topics or focused questions) that would deepen the research. Each line should be a short search query fragment (2-6 words) that can be combined with the topic. Do not repeat the topic verbatim. Choose lines that the broad results suggest are important but not fully covered.
+
+Broad search results:
+${searchResultText.slice(0, 6000)}
+
+Return ONLY a JSON object: { "lines": ["line 1", "line 2", ...] }
+No markdown fences, no commentary.`;
+        const raw = await client.complete(prompt);
+        if (!raw) return [];
+        const jsonText = raw.replace(/^```(?:json)?\s*([\s\S]*?)```\s*$/, '$1').trim();
+        try {
+            const parsed = JSON.parse(jsonText) as { lines?: unknown[] };
+            const arr = Array.isArray(parsed.lines) ? parsed.lines : [];
+            return arr.map((l) => String(l).trim()).filter((l) => l.length > 0 && l.length < 80).slice(0, 7);
+        } catch {
+            return [];
+        }
+    }
+
+    async function collectAndRankUrls(
+        queries: string[],
+        searchFn: (q: string) => Promise<{ content: string; isError?: boolean }>,
+        broadUrls: string[],
+        want: number,
+    ): Promise<string[]> {
+        const badDomains = [
+            'amazon.', 'ebay.', 'etsy.', 'reverb.com', 'sweetwater.com', 'guitarcenter.com',
+            'musiciansfriend.com', 'thomann', 'zzounds.', 'alibaba.', 'shopify.',
+            'walmart.com', 'target.com',
+        ];
+        const retailTerms = /\b(buy|shop|price|deal|sale|for sale|free shipping|cart|checkout)\b/i;
+        const retailPaths = /\/(product|shop|buy|cart|checkout|store)\b/i;
+
+        function isBadUrl(url: string): boolean {
+            const lower = url.toLowerCase();
+            if (badDomains.some((d) => lower.includes(d))) return true;
+            if (lower.startsWith('https://duckduckgo.com/duckduckgo-help-pages')) return true;
+            if (retailTerms.test(url) || retailPaths.test(url)) return true;
+            return false;
+        }
+
+        const tierScores: Record<string, number> = {
+            'wikipedia.org': 3,
+            'wikibooks.org': 3,
+            'academia.edu': 3,
+            'researchgate.net': 3,
+            'fender.com': 2,
+            'guitarworld.com': 2,
+            'acousticguitar.com': 2,
+            'nationalguitaracademy.com': 2,
+            'guitarlessons.com': 2,
+        };
+
+        const ranked: { url: string; score: number; queries: number }[] = [];
+        const byUrl = new Map<string, { score: number; queries: number }>();
+
+        async function collectFromOne(query: string): Promise<void> {
+            const res = await searchFn(query);
+            if (res.isError) return;
+            const urls = extractUrls(res.content).filter((u) => !isBadUrl(u));
+            for (const url of urls) {
+                let host = '';
+                try {
+                    host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+                } catch {
+                    continue;
+                }
+                const bonus = tierScores[host] ?? 0;
+                const existing = byUrl.get(url);
+                if (existing) {
+                    existing.queries++;
+                    existing.score = Math.max(existing.score, bonus);
+                } else {
+                    byUrl.set(url, { score: bonus, queries: 1 });
+                    ranked.push({ url, score: bonus, queries: 1 });
+                }
+            }
+        }
+
+        await Promise.all(queries.map((q) => collectFromOne(q)));
+
+        // Promote URLs that appeared in the broad search and in multiple focused queries.
+        for (const url of broadUrls) {
+            if (isBadUrl(url)) continue;
+            const existing = byUrl.get(url);
+            if (existing) {
+                existing.queries += 1;
+            } else {
+                let host = '';
+                try {
+                    host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+                } catch {
+                    continue;
+                }
+                const bonus = tierScores[host] ?? 0;
+                byUrl.set(url, { score: bonus + 1, queries: 1 });
+                ranked.push({ url, score: bonus + 1, queries: 1 });
+            }
+        }
+
+        ranked.sort((a, b) => {
+            const hitDiff = b.queries - a.queries;
+            if (hitDiff !== 0) return hitDiff;
+            return b.score - a.score;
+        });
+
+        return ranked.slice(0, want).map((r) => r.url);
     }
 
     function extractUrls(text: string): string[] {
@@ -695,13 +819,14 @@ ${prompt.focuses.length > 0 ? `Continuation focuses: ${prompt.focuses.join('; ')
 
 Each atomic note must:
 - State ONE specific, factual claim that is directly relevant to the question.
+- When the topic is a named thing (tuning, technique, person, place, etc.), define it concretely: include the exact string pitches, numbers, dates, or other identifying facts the source gives. For guitar tunings, give the note names from low to high (e.g., Drop D = D-A-D-G-B-E). For artists or works, name them explicitly.
 - Include concrete, named examples where the sources provide them (e.g., specific tunings like DADGAD, drop-D, open-G; specific artists, songs, or techniques). Do not settle for vague historical or generic claims like "Alternate tunings were popular in the 19th century."
-- Be supported by evidence from the sources (cite URLs).
+- Be supported by evidence from the sources (cite URLs). If a source only names a thing without defining it, do NOT create a note from that source alone; combine it with a source that gives real detail, or skip it.
 - Avoid tautologies like "This webpage exists" or "There is information at this URL".
 - Avoid duplicating the existing notes listed below.
 
 Return ONLY a JSON object with key "notes" containing an array of objects:
-{ "notes": [ { "title": "short specific title", "claim": "1-3 paragraphs of factual claim with named examples", "sources": [ { "url": "...", "title": "...", "retrieved": "ISO timestamp", "claim": "specific supporting claim from this source" } ] } ] }
+{ "notes": [ { "title": "short specific title", "claim": "1-3 paragraphs of factual claim with concrete definitions and named examples", "sources": [ { "url": "...", "title": "...", "retrieved": "ISO timestamp", "claim": "specific supporting claim from this source" } ] } ] }
 
 No markdown fences, no commentary outside the JSON.
 

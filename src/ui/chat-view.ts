@@ -64,6 +64,12 @@ export class HuginnChatView extends ItemView {
         super(leaf);
         this.services = services;
         this.session = emptyChatState();
+        // Live status notices from long-running tool calls (e.g. knowledge__research)
+        // surface as transient assistant bubbles while the turn is in flight.
+        this.services.controller.setNoticeHandler((text: string) => {
+            this.appendTransientMessage('assistant', text);
+            this.scrollToBottom();
+        });
     }
 
     getViewType(): string {
@@ -414,6 +420,22 @@ export class HuginnChatView extends ItemView {
     private appendMessage(role: 'user' | 'assistant', content: string): void {
         this.session.messages.push({ role, content });
         this.renderMessage(role, content);
+    }
+
+    /** Render a transient status bubble that does NOT become part of the saved
+     *  session. Used for live tool-status notices; applySessionToDom() clears it. */
+    private appendTransientMessage(role: 'user' | 'assistant', content: string): void {
+        if (!this.messagesContainer) return;
+        const bubble = this.messagesContainer.createEl('div', {
+            cls: `huginn-chat-message huginn-chat-message-${role} huginn-chat-transient`,
+        });
+        bubble.createEl('div', { cls: 'huginn-chat-message-role', text: role === 'user' ? 'You' : 'Huginn' });
+        const bodyEl = bubble.createEl('div', { cls: 'huginn-chat-message-body' });
+        if (role === 'assistant') {
+            void MarkdownRenderer.render(this.app, content, bodyEl, this.session.activeNotePath ?? '', this);
+        } else {
+            bodyEl.innerText = content;
+        }
     }
 
     private setLoading(loading: boolean): void {

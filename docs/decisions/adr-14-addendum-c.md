@@ -1,4 +1,4 @@
-# ADR 14 — Addendum B: Single-call full research pipeline
+# ADR 14 — Addendum C: Single-call full research pipeline
 
 **Status: Accepted 2026-12-10.** Ruling act (Dan, verbatim): *"Yes, proceed."*
 
@@ -9,10 +9,13 @@ ADR 14 Addendum A staged the research pipeline (`plan` → `harvest` → `mine` 
 ## 1. Proposed law
 
 1. `knowledge__research` is a single manifest verb with **no `phase` parameter** exposed to the model. Every valid call runs the full pipeline internally:
-   - Search the web (DuckDuckGo Lite or SEARXNG, controlled by settings).
-   - Harvest up to `sourceCount` URLs as plain text into `Knowledge/{topic}/HARVEST/`.
-   - Synthesize 3–7 atomic notes from the harvested sources with the configured chat LLM.
-   - Write the atomic notes to `Knowledge/{topic}/`.
+   - Run a **broad search** on the topic.
+   - Use the configured chat LLM to extract **3–7 lines of enquiry** (focused sub-questions) from the broad search results.
+   - Run **focused searches** for each line of enquiry, plus the original topic.
+   - **De-duplicate, score, and filter** the combined URL set: prefer Wikipedia/educational/research domains; drop known retail/commerce domains and URLs containing retail path/terms.
+   - **Harvest** up to `sourceCount` of the best-ranked URLs as plain text into `Knowledge/{topic}/HARVEST/`.
+   - **Synthesize** 3–7 atomic notes from the harvested sources with the configured chat LLM.
+   - **Write** the atomic notes to `Knowledge/{topic}/`.
 
 2. Parameters exposed to the model:
    - `topic` (required) — folder name under `Knowledge/`.
@@ -33,16 +36,18 @@ ADR 14 Addendum A staged the research pipeline (`plan` → `harvest` → `mine` 
 
 5. Atomic note shape from ADR 14 §1.3 is unchanged.
 
-6. The mining prompt must require concrete, named examples where sources provide them (e.g., specific tunings like DADGAD, drop-D, open-G; specific artists, songs, or techniques) and forbid vague historical or generic claims like "Alternate tunings were popular in the 19th century."
+6. The mining prompt must require concrete, named examples where sources provide them (e.g., specific tunings like DADGAD, drop-D, open-G; specific artists, songs, or techniques) and forbid vague historical or generic claims like "Alternate tunings were popular in the 19th century." It must also demand concrete definitions (e.g., exact string pitches for guitar tunings) and instruct the miner to skip sources that only name a thing without defining it.
 
 ## 2. Conformations (executor's choices, disclosed)
 
-- `src/harness/surface.ts`: `runKnowledgeResearch` rewritten as a single internal pipeline. Phased branches removed. Staged helper functions (`loadOrCreatePrompt`, `writeVaultFile`, `listHarvestUrls`, `loadHarvest`, `loadExistingAtomicNotes`, `mineAtomicNotes`, `parseSearchResultLines`, etc.) retained because they still implement the pipeline stages, but the model no longer sees them.
+- `src/harness/surface.ts`: `runKnowledgeResearch` rewritten as an iterative single internal pipeline: broad search → LLM-extracted lines of enquiry → focused searches → URL de-duplication/ranking with retail/commerce filter → harvest → mine → write. Phased branches removed. Helper functions retained to implement the new pipeline stages.
+- `src/harness/surface.ts`: `extractLinesOfEnquiry` helper added to ask the LLM for focused sub-questions based on broad search results.
+- `src/harness/surface.ts`: `collectAndRankUrls` helper added to de-duplicate URLs across multiple searches, prefer high-quality domains, and drop retail/commerce URLs via domain/term/path blocklists.
 - `src/harness/gate.ts`: `knowledge__research` phase exception removed; the verb is always gated as a mutation. `buildApprovalRequest` descriptive diff updated for the no-phase shape.
 - `src/manifest/manifest.ts`: `phase`, `notes`, and `urls` parameters removed; `topic` is the only required parameter. Description teaches the single-call model.
 - `src/chat/chat.ts`: system prompt updated to tell the model to call `knowledge__research` once with a topic and optional `sourceCount`, and to echo the tool result rather than invent contents.
-- `src/harness/surface.ts`: mining prompt tightened to demand concrete named examples.
-- Progress notices remain wired via `TurnExecutorContext.onProgress` so the chat surface can show pipeline stages.
+- `src/ui/chat-view.ts`: live transient notice bubbles wired so tool-status messages surface during long-running research calls.
+- `src/harness/surface.ts`: mining prompt tightened to demand concrete definitions and named examples, and to skip bare list sources.
 - `src/fixtures/f58.ts` updated to test the no-phase descriptive diff.
 - `src/fixtures/f60.ts` updated to verify the single-call pipeline is gated in ASK mode and approved in YOLO mode.
 - Fixture chain re-measured 32 × GREEN exit 0, typecheck exit 0.

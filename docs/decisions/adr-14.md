@@ -55,17 +55,18 @@ The blind top-5 harvest was the bigger quality problem: the pipeline re-ran the 
 4. `src/harness/surface.ts` adds a pure `parseSearchResultLines` helper to extract title/URL/snippet triples from `formatWebResults` output.
 5. Fixture `f60` extended with V3 to verify `harvest` with explicit `urls` remains not-gated. Fixture chain re-measured 32 × GREEN exit 0, typecheck exit 0.
 
-## 2c. Dated addendum — single-call full pipeline (2026-12-10)
+## 2c. Dated addendum — iterative single-call full pipeline (2026-12-10)
 
 Ruled by Dan's act: *"Yes, proceed."*
 
-Smoke showed that `qwen3.5:9b-32k` could not follow the staged `plan → harvest → mine → write` workflow: it stopped after read-only phases, invented summaries, and never created atomic notes. This addendum removes phased control from the model and makes `knowledge__research` a single-call full pipeline.
+Smoke showed that `qwen3.5:9b-32k` could not follow the staged `plan → harvest → mine → write` workflow: it stopped after read-only phases, invented summaries, and never created atomic notes. This addendum removes phased control from the model and makes `knowledge__research` a single-call full pipeline. A later amendment in the same addendum makes the pipeline iterative to improve source quality.
 
-1. The `phase` parameter is removed from the model-facing schema. Every call to `knowledge__research` runs search → harvest → mine → write internally.
-2. `sourceCount` remains exposed (default 5, max 50) so the model/user can control harvest breadth.
-3. The verb's manifest `surface` stays `'official'` (vault mutation), so AUTOAPPROVE is not downgraded by internal web reads.
-4. The mining prompt is tightened to require concrete, named examples and forbid vague historical claims.
-5. Full details and conformations live in `docs/decisions/adr-14-addendum-b.md`.
+1. The `phase` parameter is removed from the model-facing schema. Every call to `knowledge__research` runs the full pipeline internally.
+2. The pipeline is iterative: broad search → LLM-extracted lines of enquiry → focused searches → URL de-duplication/ranking with a retail/commerce filter → harvest up to `sourceCount` unique sources.
+3. `sourceCount` remains exposed (default 5, max 50) so the model/user can control harvest breadth.
+4. The verb's manifest `surface` stays `'official'` (vault mutation), so AUTOAPPROVE is not downgraded by internal web reads.
+5. The mining prompt is tightened to require concrete definitions, named examples, and to skip bare list sources.
+6. Full details and conformations live in `docs/decisions/adr-14-addendum-c.md`.
 
 ## 3. Consequences
 

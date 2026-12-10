@@ -76,6 +76,9 @@ export interface ChatControllerOptions {
     getTraceVerbosity?: () => boolean;
     /** ADR 13: resolve a vault-relative image path to a base64 data URL for multimodal messages. */
     resolveImageAttachment?: (path: string) => string | null | undefined | Promise<string | null | undefined>;
+    /** Optional live notice handler so long-running tool calls can surface status
+     *  in the chat UI before the turn completes. */
+    onNotice?: (text: string) => void;
 }
 
 export interface ChatSession {
@@ -97,6 +100,12 @@ export class ChatController {
 
     constructor(opts: ChatControllerOptions) {
         this.opts = opts;
+    }
+
+    /** Register a live notice handler so the chat surface can show tool-status
+     *  messages while a long-running call is in flight. */
+    setNoticeHandler(handler: (text: string) => void): void {
+        this.opts.onNotice = handler;
     }
 
     async createSession(): Promise<ChatSession> {
@@ -162,6 +171,7 @@ export class ChatController {
             history,
             readCurrent: this.opts.readCurrent,
             resolveImageAttachment: this.opts.resolveImageAttachment,
+            onNotice: this.opts.onNotice,
             signal,
         });
         // The transcript keeps user/assistant TEXT only; the loop's tool
