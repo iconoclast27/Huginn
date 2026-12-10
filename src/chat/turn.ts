@@ -40,6 +40,7 @@
 import { laneTrace } from '../trace.ts';
 import { buildApprovalRequest, routeThroughGate } from '../harness/gate.ts';
 import { validateToolCall } from '../harness/validator.ts';
+import { resolveAmendRegion } from '../harness/amend.ts';
 import { MANIFEST } from '../manifest/manifest.ts';
 import type { ManifestVerb } from '../manifest/manifest.ts';
 import type { ApprovalPolicy } from '../harness/gate.ts';
@@ -212,7 +213,7 @@ export interface TurnOptions {
 export interface TurnCallRecord {
     name: string;
     gated: boolean;
-    decision: 'applied' | 'declined' | 'stopped' | 'rejected-validator' | 'malformed-args' | 'no-executor' | 'router-refused';
+    decision: 'applied' | 'declined' | 'stopped' | 'rejected-validator' | 'malformed-args' | 'no-executor' | 'router-refused' | 'rejected-amend-region';
     toolCallId: string;
 }
 
@@ -319,9 +320,26 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                     const raw = await Promise.resolve(opts.readCurrent(String(verdict.resolved.path)));
                     oldContent = typeof raw === 'string' ? raw : null;
                 }
-                const previewNew = verdict.resolved.content === undefined ? null
+                let previewNew = verdict.resolved.content === undefined ? null
                     : call.name === 'vault__append' ? `${oldContent ?? ''}${String(verdict.resolved.content)}`
                     : String(verdict.resolved.content);
+                if (call.name === 'vault__amend') {
+                    const args2: Record<string, unknown> = {
+                        path: verdict.resolved.path,
+                        heading: verdict.resolved.heading,
+                        fromLine: verdict.resolved.fromLine,
+                        toLine: verdict.resolved.toLine,
+                        content: verdict.resolved.content,
+                    };
+                    const amendOutcome = resolveAmendRegion(oldContent ?? '', args2);
+                    if (!amendOutcome.ok) {
+                        messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(amendOutcome.reject ?? 'amend region rejected', call.name, call.id) });
+                        if (traceOn) { laneTrace(`reject=${call.name} amend-region: ${(amendOutcome.reject ?? 'amend region rejected').slice(0, 120)}`); }
+                        outcome.calls.push({ name: call.name, gated: false, decision: 'rejected-amend-region', toolCallId: call.id });
+                        continue;
+                    }
+                    previewNew = amendOutcome.newContent!;
+                }
                 const go: GateOutcome = await routeThroughGate(opts.gate, call.name, buildApprovalRequest(call.name, verdict.resolved, oldContent, previewNew), opts.signal, { mode: opts.policy.mode, externalReadingThisTurn: webReadingExecuted });
                 if (traceOn) { laneTrace(`gate=${call.name} mode=${opts.policy.mode} web=${webReadingExecuted} decision=${go.decision}`); }
                 if (go.decision === 'stopped') {

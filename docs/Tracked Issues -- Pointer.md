@@ -28,7 +28,7 @@ Attachment-button row below the prompt line — **OPEN, ON HOLD, nothing authore
 
 ## R33 (2026-12-10)
 
-Partial amends + the approval-diff render conform — **ruled 2026-12-10, law rides `docs/decisions/adr-17.md` and `docs/decisions/adr-16.md` (both Accepted), no restatement here**; the verb names ride the ruling as pointers only. Tasking authored for Inkling, leg not landed: `H-f63`/`H-f64` red-first, chain → 36, smoke face schedule block H12. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+Partial amends + the approval-diff render conform — **ruled 2026-12-10, law rides `docs/decisions/adr-17.md` and `docs/decisions/adr-16.md` (both Accepted), no restatement here**; the verb names ride the ruling as pointers only. Tasking authored for Inkling, **leg landed 2026-12-10 (tree conform, uncommitted: commit act owed; row stays open until the smoke face passes)**, conform detail riding the docket row and the ADRs with no restatement here: `H-f63`/`H-f64` red-first, chain 36 × GREEN, smoke face schedule block H12. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
 
 ## R34 (2026-12-10)
 

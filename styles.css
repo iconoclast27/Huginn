@@ -201,3 +201,67 @@
     opacity: 0.8;
     border-top: 1px solid var(--background-modifier-border);
 }
+
+/* ADR 16 (2026-12-10): line-granular diff rows — the grid rides data, never colour
+   (text-only), monospace, equal columns. Colour rides TEXT ONLY: removed/changed-old
+   red, added/changed-new green, unchanged default. No background tint anywhere
+   (ADR 15 item 6a). */
+.huginn-diff-grid {
+    display: flex;
+    flex-direction: column;
+    font-family: var(--font-monospace);
+    font-size: 0.85em;
+    padding: 4px 8px;
+}
+
+.huginn-diff-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+    white-space: pre-wrap;
+}
+
+.huginn-diff-row-same {
+    color: inherit;
+}
+
+.huginn-diff-row-removed,
+.huginn-diff-row-changed .huginn-diff-cell-old {
+    color: var(--color-red, #fb4b4b);
+}
+
+.huginn-diff-row-added,
+.huginn-diff-row-changed .huginn-diff-cell-new {
+    color: var(--color-green, #6ee284);
+}
+
+.huginn-diff-cell-old {
+    color: inherit;
+    border-right: 1px solid var(--background-modifier-border);
+}
+
+.huginn-diff-cell-new {
+    color: inherit;
+}
+
+.huginn-diff-fold {
+    padding: 2px 8px;
+    font-size: 0.75em;
+    opacity: 0.7;
+    text-align: center;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.huginn-diff-rule {
+    padding: 2px 8px;
+    font-size: 0.75em;
+    opacity: 0.7;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.huginn-diff-fallback {
+    padding: 4px 8px;
+    font-size: 0.85em;
+    opacity: 0.8;
+    border-bottom: 1px solid var(--background-modifier-border);
+}

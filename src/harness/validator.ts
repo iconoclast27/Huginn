@@ -23,6 +23,7 @@
 import type { JsonSchema, ValidationError, ValidationResult } from '../recipes/types.ts';
 import { MANIFEST, type ManifestVerb } from '../manifest/manifest.ts';
 import { normalizeNotePath } from '../ui/path-utils.ts';
+import { AMEND_SPAN_CAP } from './amend.ts';
 
 export function validateJson(data: unknown, schema: JsonSchema, path = ''): ValidationResult {
     const errors: ValidationError[] = [];
@@ -162,6 +163,33 @@ function pathRootingProblems(slot: string, value: string, problems: string[]): v
     }
 }
 
+
+function amendShapeProblems(args: Record<string, unknown>, problems: string[]): void {
+    const hasHeading = args.heading !== undefined && args.heading !== null;
+    const hasFrom = args.fromLine !== undefined && args.fromLine !== null;
+    const hasTo = args.toLine !== undefined && args.toLine !== null;
+    if (hasHeading && (hasFrom || hasTo)) {
+        problems.push("amend takes exactly one anchor mode: 'heading' OR 'fromLine'/'toLine', not both");
+        return;
+    }
+    if (!hasHeading && (hasFrom || hasTo) && !(hasFrom && hasTo)) {
+        problems.push("line-anchor mode needs BOTH 'fromLine' and 'toLine' (1-based, inclusive)");
+        return;
+    }
+    if (!hasHeading && !hasFrom && !hasTo) {
+        problems.push("amend needs exactly one anchor: 'heading' or both 'fromLine' and 'toLine'");
+        return;
+    }
+    const fromLine = args.fromLine;
+    const toLine = args.toLine;
+    if (hasFrom && (typeof fromLine !== 'number' || !Number.isInteger(fromLine) || (fromLine as number) < 1)) problems.push("'fromLine' expected a positive integer line");
+    if (hasTo && (typeof toLine !== 'number' || !Number.isInteger(toLine) || (toLine as number) < 1)) problems.push("'toLine' expected a positive integer line");
+    if (hasFrom && hasTo && typeof fromLine === 'number' && typeof toLine === 'number' && Number.isInteger(fromLine) && Number.isInteger(toLine)) {
+        const span = toLine - fromLine + 1;
+        if (span > AMEND_SPAN_CAP) problems.push("region spans " + span + " lines — the limit is " + AMEND_SPAN_CAP);
+    }
+}
+
 export function validateToolCall(name: string, args: Record<string, unknown>): ToolCallVerdict {
     const verb = VERBS_BY_NAME[name];
     if (!verb) {
@@ -202,6 +230,12 @@ export function validateToolCall(name: string, args: Record<string, unknown>): T
         if (typeof value === 'string' && PATH_PARAM_SLOTS.has(key)) {
             pathRootingProblems(key, value, problems);
         }
+    }
+
+    // ADR 17 (2026-12-10): data-driven shape teeth for the one verb declaring
+    // `toLine` (vault__amend) — vault__readNote stays unpoliced here.
+    if (verb.parameters.properties['toLine'] !== undefined) {
+        amendShapeProblems(args, problems);
     }
 
     if (problems.length > 0) {

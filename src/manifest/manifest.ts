@@ -71,8 +71,13 @@ export const MANIFEST: readonly ManifestVerb[] = [
     },
     {
         name: 'vault__readNote',
-        description: 'Read a note: the full body of one note at a vault-relative path (note paths end .md). Obsidian owns paths and structure.',
-        parameters: { type: 'object', properties: { path: { type: 'string', description: 'vault-relative note path, .md' } }, required: ['path'] },
+        description: 'Read a note at a vault-relative path (.md). Without an anchor: the whole body (long notes arrive clipped and say so). With an anchor — heading: "## Sources" (that section) or fromLine: 41 (with optional lineCount, default 200) — ONE section is returned WITH line numbers, and those numbers address a later vault__amend call. Read a section before you amend: never rewrite a long note from memory.',
+        parameters: { type: 'object', properties: {
+            path: { type: 'string', description: 'vault-relative note path, .md' },
+            heading: { type: 'string', description: 'optional section anchor: a heading in the note (the ## marks may be omitted)' },
+            fromLine: { type: 'integer', description: 'optional line-window anchor: first line to read (1-based)' },
+            lineCount: { type: 'integer', description: 'optional window size with fromLine (default 200)' },
+        }, required: ['path'] },
         mutation: false,
         surface: 'official',
     },
@@ -268,6 +273,22 @@ export const MANIFEST: readonly ManifestVerb[] = [
         description: 'List knowledge topics (no topic param) or the atomic notes inside one topic folder.',
         parameters: { type: 'object', properties: { topic: { type: 'string', description: 'optional topic folder name; omit to list topics' } } },
         mutation: false,
+        surface: 'official',
+    },
+
+    // --- Partial amends (ADR 17, 2026-12-10): one anchored region, harness-spliced ---
+    {
+        name: 'vault__amend',
+        description: 'Amend ONE region of an existing note instead of rewriting the whole body. Exactly one anchor: heading: "## Sources" (that section) or fromLine+toLine (1-based, inclusive) — take the numbers from a vault__readNote section read. content replaces the region (empty content deletes it). The teeth: the heading must occur exactly once, the range must be in bounds, and at most 30 original lines may be replaced — a miss is rejected and re-tryable, nothing is half-written. Gated: the approval modal shows the synced line-by-line diff of the region before apply.',
+        parameters: { type: 'object', properties: {
+            path: { type: 'string', description: 'vault-relative note path, .md' },
+            heading: { type: 'string', description: 'optional section anchor: a heading in the note (the ## marks may be omitted)' },
+            fromLine: { type: 'integer', description: 'optional line-window anchor: first line of the region (1-based)' },
+            lineCount: { type: 'integer', description: 'optional window size with fromLine (default 200)' },
+            toLine: { type: 'integer', description: 'last line of the region (1-based, inclusive)' },
+            content: { type: 'string', description: 'replacement content for the region (empty string deletes it)' },
+        }, required: ['path', 'content'] },
+        mutation: true,
         surface: 'official',
     },
 

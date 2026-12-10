@@ -95,13 +95,19 @@ function wellFormedArgs(verb: ManifestVerbShim): Record<string, unknown> {
         sources: [{ url: 'https://example.invalid', title: 'Example', retrieved: '2026-12-09', claim: 'claim' }],
     };
     for (const key of verb.parameters.required ?? []) args[key] = sample[key];
+    // ADR 17 (2026-12-10): a verb declaring heading or fromLine/toLine properties
+    // gets a well-formed anchor — well-formed means the call passes the shape teeth.
+    const propShape = verb.parameters.properties ?? {};
+    if (Object.keys(propShape).includes('heading') || (Object.keys(propShape).includes('fromLine') && Object.keys(propShape).includes('toLine'))) {
+        args.heading = 'Introduction';
+    }
     return args;
 }
 
 interface ManifestVerbShim {
     name: string;
     mutation: boolean;
-    parameters: { required?: string[] };
+    parameters: { required?: string[]; properties?: Record<string, { type: string }> };
 }
 
 function main(): void {

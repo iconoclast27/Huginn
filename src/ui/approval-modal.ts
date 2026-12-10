@@ -8,7 +8,7 @@
 
 import { Modal, Setting, type App } from 'obsidian';
 import type { DiffResult } from '../recipes/types.ts';
-import { renderDiff } from '../harness/diff.ts';
+import { renderDiff, DIFF_FOLD_WINDOW } from '../harness/diff.ts';
 import type { DiffRenderEntry } from '../harness/diff.ts';
 
 export interface ApprovalRequest {
@@ -116,6 +116,23 @@ export class ApprovalModal extends Modal {
 
         if (entry.path) {
             row.createEl('div', { cls: 'huginn-diff-path', text: `--- ${entry.path}` });
+        }
+        if (entry.rows) {
+            const grid = row.createEl('div', { cls: 'huginn-diff-grid' });
+            grid.createEl('div', { cls: 'huginn-diff-rule', text: `showing the change with ${DIFF_FOLD_WINDOW} unchanged lines beside it — folded runs state their own counts` });
+            for (const r of entry.rows) {
+                if (r.kind === 'fold') {
+                    const foldEl = grid.createEl('div', { cls: 'huginn-diff-fold', text: `… ${r.foldCount} unchanged line${r.foldCount === 1 ? '' : 's'} …` });
+                    continue;
+                }
+                const rowEl = grid.createEl('div', { cls: `huginn-diff-row huginn-diff-row-${r.kind}` });
+                rowEl.createEl('span', { cls: 'huginn-diff-cell-old', text: r.oldLine });
+                rowEl.createEl('span', { cls: 'huginn-diff-cell-new', text: r.newLine });
+            }
+            return;
+        }
+        if (entry.alignedFallback) {
+            row.createEl('div', { cls: 'huginn-diff-fallback', text: 'too many lines to align — showing the entry whole (ADR 16 fallback).' });
         }
         const cols = row.createEl('div', { cls: 'huginn-diff-columns' });
         cols.createEl('div', { cls: 'huginn-diff-column huginn-diff-old', text: entry.oldText });

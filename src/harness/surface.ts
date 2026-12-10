@@ -43,6 +43,7 @@ import { readImage } from './image.ts';
 import { readPdfText } from './pdf.ts';
 import { renderPdfToImages } from './pdf-render.ts';
 import { ensureParentFolders } from './vault-helpers.ts';
+import { resolveAmendRegion, resolveSectionRegion, renderNumberedLines, AMEND_READ_LINE_CAP } from './amend.ts';
 import { normalizeKnowledgeFolder, buildAtomicNotePath, buildPromptPath, buildHarvestDir, buildHarvestPath, buildPromptContent, parsePromptContent, buildHarvestFrontmatter, buildAtomicNoteFrontmatter, buildAtomicNoteBody, type ResearchPrompt, type HarvestEntry } from './knowledge-helpers.ts';
 import type { VaultReader } from './obsidian-vault.ts';
 import type { MuninnApi, SemanticSearchResult, Hit } from '../muninn-api.ts';
@@ -136,7 +137,19 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
     impls['vault__readNote'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         const body = await reader.readFile(String(a.path));
         if (body === null) return { content: `no note '${String(a.path)}' in the vault.`, isError: true };
-        return { content: clip(body) };
+        const heading = a.heading;
+        const fromLine = a.fromLine;
+        const hasAnchor = (heading !== undefined && heading !== null) || (fromLine !== undefined && fromLine !== null);
+        if (!hasAnchor) return { content: clip(body) };
+        const section = resolveSectionRegion(body, a, AMEND_READ_LINE_CAP);
+        if (section === null) return { content: clip(body) };
+        const numbered = renderNumberedLines(body, section.from, section.to);
+        const header = `Note '${String(a.path)}' — lines ${section.from}–${section.to} of ${section.total} (numbered):`;
+        let content = header + '\n' + numbered;
+        if (section.truncated) {
+            content += '\n' + `… not shown: lines ${section.next + 1}–${section.total} of ${section.total} — read the next window with fromLine=${section.next + 1}, or read one section at a time.`;
+        }
+        return { content: clip(content) };
     };
 
     const cacheOf = async (path: string): Promise<Record<string, unknown> | null> => {
@@ -390,6 +403,23 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         await ensureParentFolders(app.vault, folderPath, { lastIsFolder: true });
         await app.vault.createFolder(folderPath);
         return { content: `Created folder '${folderPath}'.` };
+    };
+    impls['vault__amend'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const path = String(a.path);
+        const f = fileAt(path);
+        if (!f) return { content: `no note '${path}' in the vault.`, isError: true };
+        const body = await reader.readFile(path);
+        if (body === null) return { content: `no note '${path}' in the vault.`, isError: true };
+        const outcome = resolveAmendRegion(body, a);
+        if (!outcome.ok) {
+            return { content: `${outcome.reject} — nothing was applied.`, isError: true };
+        }
+        const replaced = outcome.resolved!.toLine - outcome.resolved!.fromLine + 1;
+        const contentStr = String(a.content);
+        const added = contentStr === '' ? 0 : contentStr.split(/\r?\n/).length;
+        await app.vault.modify(f, outcome.newContent!);
+        const plural = (n: number): string => n === 1 ? 'line' : 'lines';
+        return { content: `Amended note '${path}' at lines ${outcome.resolved!.fromLine}–${outcome.resolved!.toLine}: replaced ${replaced} ${plural(replaced)} with ${added} new.` };
     };
 
     // --- knowledge research: ADR 14 + Addendum C — iterative single-call full pipeline ---
