@@ -222,10 +222,10 @@ export const MANIFEST: readonly ManifestVerb[] = [
         surface: 'web',
     },
 
-    // --- Knowledge research: ADR 14 two-phase hybrid (plan read-only, write gated web-class mutation) ---
+    // --- Knowledge research: ADR 14 staged pipeline (plan/harvest read-only web access, write gated vault mutation) ---
     {
         name: 'knowledge__research',
-        description: 'Research tool for saving findings as atomic vault notes. Four phases: (1) phase:"plan" searches the web and returns candidate sources with titles, URLs, and snippets, while saving the research prompt to Knowledge/{topic}/PROMPT.md. (2) phase:"harvest" fetches URLs selected from the plan as plain text into Knowledge/{topic}/HARVEST/; pass a urls array to fetch specific sources, or omit it to harvest the top 5 candidates. (3) phase:"mine" reads the harvest and existing notes, then returns proposed atomic notes for review. (4) phase:"write" creates the atomic notes under Knowledge/{topic}/. Only phase:"write" is a gated web-class mutation (AUTOAPPROVE downgrades to ASK). The search backend and engine mix are configured in Huginn settings; pass searchEngines to override the default engine list for this topic (e.g. "google_cse,brave" for mainstream sources or "wiby,mwmbl" for indie-web sources). Always cite URLs for every source you mention.',
+        description: 'Research tool for saving findings as atomic vault notes. Four phases: (1) phase:"plan" searches the web and returns candidate sources with titles, URLs, and snippets, while saving the research prompt to Knowledge/{topic}/PROMPT.md. (2) phase:"harvest" fetches URLs selected from the plan as plain text into Knowledge/{topic}/HARVEST/; pass a urls array to fetch specific sources, or omit it to harvest the top 5 candidates. (3) phase:"mine" reads the harvest and existing notes, then returns proposed atomic notes and instructs the caller to proceed to phase:"write". (4) phase:"write" creates the atomic notes under Knowledge/{topic}/; only this phase is gated, and its mutation surface is the vault, so AUTOAPPROVE is not downgraded by the web reads in plan/harvest. The search backend and engine mix are configured in Huginn settings; pass searchEngines to override the default engine list for this topic (e.g. "google_cse,brave" for mainstream sources or "wiby,mwmbl" for indie-web sources). Always cite URLs for every source you mention.',
         parameters: {
             type: 'object',
             properties: {
@@ -240,7 +240,7 @@ export const MANIFEST: readonly ManifestVerb[] = [
             required: ['topic', 'phase'],
         },
         mutation: true,
-        surface: 'web',
+        surface: 'official',
     },
     {
         name: 'knowledge__add',

@@ -164,13 +164,15 @@ function main(): void {
     // web__openViewer and web__saveViewerToVault are addressed UI verbs but
     // they reach the web-viewer surface, not the core palette cast used by the
     // other three wrappers; they legitimately flag 'web'.
+    // knowledge__research reads the web in plan/harvest but its gated mutation
+    // surface is vault note creation (ADR 14), so it flags 'official'.
     check('V8 the rest flag official',
         MANIFEST.every((v) =>
             v.name === 'vault__searchVault' || v.name.startsWith('command__') ||
             v.name === 'muninn__notesLike' || PALETTE_WRAPPER_VERBS.includes(v.name) ||
-            v.name.startsWith('web__') ||
+            v.name.startsWith('web__') || v.name === 'knowledge__research' ||
             v.surface === 'official' || v.surface === 'web'));
-    check('V8 knowledge__research flags web', surfaceOf('knowledge__research') === 'web');
+    check('V8 knowledge__research flags official', surfaceOf('knowledge__research') === 'official');
     check('V8 knowledge__add/read/list flag official',
         surfaceOf('knowledge__add') === 'official' &&
         surfaceOf('knowledge__read') === 'official' &&

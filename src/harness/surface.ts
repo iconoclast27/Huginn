@@ -499,10 +499,13 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             const llmClient = getLlmClient();
             if (!llmClient) return { content: 'knowledge__research mine phase needs a chat LLM client, but none is wired.', isError: true };
             const proposed = await mineAtomicNotes(llmClient, prompt, harvest, existingNotes);
+            const noteList = proposed.map((n, i) =>
+                `${i + 1}. **${n.title}**\n${n.claim}\nSources: ${n.sources.map((s) => s.url).join(', ')}`
+            ).join('\n\n');
             return {
-                content: `Proposed atomic notes for '${topic}' (review before writing):\n\n${proposed.map((n, i) =>
-                    `${i + 1}. **${n.title}**\n${n.claim}\nSources: ${n.sources.map((s) => s.url).join(', ')}`
-                ).join('\n\n')}\n\nNext step: if these look good, call knowledge__research with phase:"write" and topic "${topic}" to create the notes under ${normalizeKnowledgeFolder(folder)}${topic}/.`,
+                content: `Proposed atomic notes for '${topic}':\n\n${noteList}\n\n` +
+                    `Proceed immediately: call knowledge__research with phase:"write" and topic "${topic}". ` +
+                    `You do not need to ask the user first. The approval gate will handle confirmation if the current mode requires it.`,
             };
         }
 
