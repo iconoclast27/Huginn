@@ -26,6 +26,14 @@ Chat interface frame visual polish — **CLOSED by ruling 2026-12-10 and LANDED 
 
 Attachment-button row below the prompt line — **OPEN, ON HOLD, nothing authored**: named in the R27 batch ruling as an open item for later functionality; opens on its own future word. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
 
+## R33 (2026-12-10)
+
+Partial amends + the approval-diff render conform — **ruled 2026-12-10, law rides `docs/decisions/adr-17.md` and `docs/decisions/adr-16.md` (both Accepted), no restatement here**; the verb names ride the ruling as pointers only. Tasking authored for Inkling, leg not landed: `H-f63`/`H-f64` red-first, chain → 36, smoke face schedule block H12. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+
+## R34 (2026-12-10)
+
+The apply-method registry (`src/harness/apply.ts`) has no runtime referent outside fixtures — measured zero non-fixture hits; `H-f18`/`H-f20` are green over dead code. **OPEN, nothing authored, Dan's word owed** on re-wire vs dead-code disposition. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+
 ## R28 (2026-12-09)
 
 `vault__readPdfText` fails in Obsidian because `pdf-parse` v1.1.1 tries to read its internal test file on import. Fix landed 2026-12-09, shipped in 0.1.0-test.14: import the inner parser directly from `pdf-parse/lib/pdf-parse.js` and install a local-only `require.ensure` shim so the bundled pdf.js fake worker resolves the already-bundled worker module instead of requiring a `workerSrc`/CDN. No extra assets, no network. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
