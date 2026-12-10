@@ -12,7 +12,7 @@ ADR 14 Addendum A staged the research pipeline (`plan` → `harvest` → `mine` 
    - Run a **broad search** on the topic.
    - Use the configured chat LLM to extract **3–7 lines of enquiry** (focused sub-questions) from the broad search results.
    - Run **focused searches** for each line of enquiry, plus the original topic.
-   - **De-duplicate, score, and filter** the combined URL set: prefer Wikipedia/educational/research domains; drop known retail/commerce domains and URLs containing retail path/terms.
+   - **De-duplicate, score, and filter** the combined URL set: prefer Wikipedia/educational/research domains; drop known retail/commerce domains, guitar tuner/virtual-instrument sites, bare tab-catalog homepages, personal homepages with no substantive articles, and URLs containing retail or low-value path/terms.
    - **Harvest** up to `sourceCount` of the best-ranked URLs as plain text into `Knowledge/{topic}/HARVEST/`.
    - **Synthesize** 3–7 atomic notes from the harvested sources with the configured chat LLM.
    - **Write** the atomic notes to `Knowledge/{topic}/`.

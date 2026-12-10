@@ -548,18 +548,30 @@ No markdown fences, no commentary.`;
         want: number,
     ): Promise<string[]> {
         const badDomains = [
+            // Retail / commerce
             'amazon.', 'ebay.', 'etsy.', 'reverb.com', 'sweetwater.com', 'guitarcenter.com',
             'musiciansfriend.com', 'thomann', 'zzounds.', 'alibaba.', 'shopify.',
             'walmart.com', 'target.com',
+            // Guitar tools / tuners / virtual instruments (not encyclopedic articles)
+            'onlinemictest.com', 'musicca.com', 'guitoro.com', 'rpsoft2000.com',
+            // Tab/catalog homepages (not article content)
+            'ultimate-guitar.com',
+            // Personal homepages with no substantive articles
+            'donaldsauter.com',
+            // Bare chord-chart landing pages with little definition
+            'guitar-chord.org',
         ];
         const retailTerms = /\b(buy|shop|price|deal|sale|for sale|free shipping|cart|checkout)\b/i;
         const retailPaths = /\/(product|shop|buy|cart|checkout|store)\b/i;
+
+        const lowValueTerms = /\b(tuner|tune your guitar|play guitar online|virtual guitar|guitar tabs|chords catalog|tab catalog)\b/i;
 
         function isBadUrl(url: string): boolean {
             const lower = url.toLowerCase();
             if (badDomains.some((d) => lower.includes(d))) return true;
             if (lower.startsWith('https://duckduckgo.com/duckduckgo-help-pages')) return true;
             if (retailTerms.test(url) || retailPaths.test(url)) return true;
+            if (lowValueTerms.test(url)) return true;
             return false;
         }
 

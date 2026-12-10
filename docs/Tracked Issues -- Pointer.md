@@ -10,6 +10,8 @@ Knowledge research feature — implementation landed in Huginn. Initial fixes (p
 
 **Amended 2026-12-10 (0.1.0-test.25):** pipeline made iterative — `knowledge__research` now runs a broad search, uses the LLM to extract 3-7 lines of enquiry, runs focused searches for each, de-duplicates and ranks URLs (preferring Wikipedia/educational/research sources, filtering retail/commerce URLs), and harvests up to `sourceCount` unique sources. Mining prompt tightened to demand concrete definitions (e.g., string pitches for guitar tunings) and skip bare list sources. Status messages keep the chat surface informed. Machine line `npm run typecheck` exit 0 + fixtures chain 32 × GREEN exit 0. Smoke-owed.
 
+**Amended 2026-12-10 (0.1.0-test.26):** URL filter expanded to drop guitar tuner/virtual-instrument sites (`onlinemictest.com`, `musicca.com`, `guitoro.com`, `rpsoft2000.com`), bare tab-catalog homepages (`ultimate-guitar.com`), personal homepages with no substantive articles (`donaldsauter.com`), and bare chord-chart landing pages (`guitar-chord.org`). A low-value URL term filter also drops tuner/virtual-guitar/tab-catalog URLs. Machine line `npm run typecheck` exit 0 + fixtures chain 32 × GREEN exit 0. Smoke-owed.
+
 ## R26 (2026-12-09)
 
 Chat scroll position resets on click inside the chat frame. Fix landed 2026-12-09, shipped in 0.1.0-test.14: `Huginn/src/ui/chat-view.ts` `applySessionToDom()` now preserves `messagesContainer.scrollTop` across full message-container re-renders. Machine line clean; smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
