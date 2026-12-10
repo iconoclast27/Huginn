@@ -4,10 +4,11 @@
 //
 // POLICED: src/harness/gate.ts (buildApprovalRequest).
 //
-// ADR 14 makes knowledge__research write and knowledge__add gated mutations,
-// but neither call carries a vault path/content pair. The generic diff would
-// render as "No changes." This fixture verifies that buildApprovalRequest
-// produces a descriptive targetPath and a non-empty diff for both verbs.
+// ADR 14 + Addendum B makes knowledge__research a single-call full pipeline.
+// It is always gated as a mutation, but the call carries no vault path/content
+// pair. The generic diff would render as "No changes." This fixture verifies
+// that buildApprovalRequest produces a descriptive targetPath and a non-empty
+// diff for knowledge__research and knowledge__add.
 //
 // RUNNER: npx tsx src/fixtures/f58.ts
 // =============================================================================
@@ -33,9 +34,9 @@ function isNoChanges(rendered: { oldText: string; newText: string }[]): boolean 
 async function main(): Promise<void> {
     console.log('[F58] Huginn — knowledge mutation gate diff');
 
-    // V1 — knowledge__research write phase gets a target folder and a descriptive diff
+    // V1 — knowledge__research gets a target folder and a descriptive diff
     {
-        const request = buildApprovalRequest('knowledge__research', { topic: 'My Topic', phase: 'write', query: 'my topic research' }, null, null);
+        const request = buildApprovalRequest('knowledge__research', { topic: 'My Topic', query: 'my topic research' }, null, null);
         check('V1 research targetPath set', request.targetPath === 'Knowledge/My Topic/');
         let diff: DiffResult;
         try {
@@ -50,9 +51,9 @@ async function main(): Promise<void> {
         check('V1 research render is not empty', !isNoChanges(renderDiff(diff)));
     }
 
-    // V2 — knowledge__research write without query uses topic as query
+    // V2 — knowledge__research without query uses topic as query
     {
-        const request = buildApprovalRequest('knowledge__research', { topic: 'Topic Two', phase: 'write' }, null, null);
+        const request = buildApprovalRequest('knowledge__research', { topic: 'Topic Two' }, null, null);
         check('V2 targetPath set without query', request.targetPath === 'Knowledge/Topic Two/');
         const diff = JSON.parse(request.diffText) as DiffResult;
         check('V2 diff mentions topic only once', String(diff.changes[0].newValue).includes('Topic Two'));
@@ -66,13 +67,6 @@ async function main(): Promise<void> {
         check('V3 add diff has one change', diff.changes.length === 1);
         check('V3 add diff mentions title', String(diff.changes[0].newValue).includes('The Claim'));
         check('V3 add render is not empty', !isNoChanges(renderDiff(diff)));
-    }
-
-    // V4 — knowledge__research plan phase still uses the generic (empty) path,
-    //       but it is never gated; the function is allowed to return an empty diff
-    {
-        const request = buildApprovalRequest('knowledge__research', { topic: 'My Topic', phase: 'plan' }, null, null);
-        check('V4 plan targetPath empty', request.targetPath === undefined);
     }
 
     console.log(failures === 0 ? '[F58] VERDICT: GREEN' : `[F58] VERDICT: RED — ${failures} failure(s)`);

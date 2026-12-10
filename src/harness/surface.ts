@@ -392,7 +392,9 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         return { content: `Created folder '${folderPath}'.` };
     };
 
-    // --- knowledge research: ADR 14 + Addendum A staged pipeline ---
+    // --- knowledge research: ADR 14 + Addendum B — single-call full pipeline ---
+    // The model does not control phases. Every call runs search → harvest →
+    // mine → write internally. sourceCount controls harvest breadth.
     async function runKnowledgeResearch(a: Record<string, unknown>, ctx?: TurnExecutorContext): Promise<{ content: string; isError?: boolean }> {
         const settings = getSettings();
         if (!settings.webEnabled) {
@@ -400,7 +402,6 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         }
         const topic = String(a.topic).trim();
         if (!topic) return { content: 'knowledge__research requires a non-empty topic.', isError: true };
-        const phase = String(a.phase).trim().toLowerCase();
         const query = typeof a.query === 'string' && a.query.trim().length > 0 ? a.query.trim() : topic;
         const folder = settings.knowledgeFolder ?? 'Knowledge';
         const searchEngines = typeof a.searchEngines === 'string' && a.searchEngines.trim().length > 0
@@ -417,211 +418,61 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             return impls['web__search']({ query: searchQuery });
         }
 
-        async function runAutoPipeline(): Promise<{ content: string; isError?: boolean }> {
-            progress(`Researching '${topic}' — searching for up to ${sourceCount} sources…`);
-            const search = await doResearchSearch(query);
-            if (search.isError) return search;
-            const candidateUrls = extractUrls(search.content);
-            const prompt = await loadOrCreatePrompt(folder, topic, query);
-            const question = String(a.question ?? query);
-            const updated: ResearchPrompt = {
-                ...prompt,
-                query,
-                status: 'in-progress',
-                focuses: prompt.query === query ? prompt.focuses : [...prompt.focuses, query],
-                question: question || prompt.question,
-            };
-            await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(updated));
+        progress(`Researching '${topic}' — searching for up to ${sourceCount} sources…`);
+        const search = await doResearchSearch(query);
+        if (search.isError) return search;
+        const candidateUrls = extractUrls(search.content);
+        const prompt = await loadOrCreatePrompt(folder, topic, query);
+        const question = String(a.question ?? query);
+        const updated: ResearchPrompt = {
+            ...prompt,
+            query,
+            status: 'in-progress',
+            focuses: prompt.query === query ? prompt.focuses : [...prompt.focuses, query],
+            question: question || prompt.question,
+        };
+        await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(updated));
 
-            const urls = candidateUrls.slice(0, sourceCount);
-            if (urls.length === 0) return { content: `No sources found for '${topic}'.`, isError: true };
+        const urls = candidateUrls.slice(0, sourceCount);
+        if (urls.length === 0) return { content: `No sources found for '${topic}'.`, isError: true };
 
-            progress(`Planning complete. Harvesting ${urls.length} source(s) for '${topic}'…`);
-            const existing = await listHarvestUrls(folder, topic);
-            const fetched: { url: string; title: string; length: number }[] = [];
-            for (const url of urls) {
-                if (existing.has(normalizeUrl(url))) {
-                    fetched.push({ url, title: '(already harvested)', length: 0 });
-                    continue;
-                }
-                const read = await impls['web__readUrl']({ url });
-                if (read.isError) {
-                    fetched.push({ url, title: `(fetch failed: ${read.content.slice(0, 120)})`, length: 0 });
-                    continue;
-                }
-                const body = stripReadUrlWrapper(read.content);
-                const titleLine = body.split('\n').map((l) => l.trim()).find((l) => l.length > 0)?.slice(0, 120) ?? url;
-                const entry: HarvestEntry = {
-                    url,
-                    title: titleLine,
-                    retrieved: new Date().toISOString(),
-                    text: body,
-                };
-                const path = buildHarvestPath(folder, topic, url);
-                await ensureParentFolders(app.vault, path);
-                await app.vault.create(path, buildHarvestFrontmatter(entry) + entry.text);
-                fetched.push({ url, title: titleLine, length: entry.text.length });
+        progress(`Search returned ${candidateUrls.length} candidate URL(s). Harvesting ${urls.length} source(s) for '${topic}'…`);
+        const existing = await listHarvestUrls(folder, topic);
+        const fetched: { url: string; title: string; length: number }[] = [];
+        for (const url of urls) {
+            if (existing.has(normalizeUrl(url))) {
+                fetched.push({ url, title: '(already harvested)', length: 0 });
+                continue;
             }
-            if (fetched.length === 0) return { content: `No URLs harvested for '${topic}'.`, isError: true };
-
-            progress(`Harvested ${fetched.length} source(s). Synthesizing atomic notes for '${topic}'…`);
-            const harvest = await loadHarvest(folder, topic);
-            const existingNotes = await loadExistingAtomicNotes(folder, topic);
-            const llmClient = getLlmClient();
-            if (!llmClient) return { content: 'knowledge__research auto phase needs a chat LLM client, but none is wired.', isError: true };
-            const notes = await mineAtomicNotes(llmClient, updated, harvest, existingNotes);
-            if (notes.length === 0) return { content: `No atomic notes could be mined for '${topic}'.`, isError: true };
-
-            progress(`Synthesized ${notes.length} proposed note(s). Creating atomic notes under Knowledge/${topic}/…`);
-            const created: string[] = [];
-            for (const note of notes) {
-                const payload: AtomicNotePayload = {
-                    topic,
-                    title: note.title,
-                    atomic_note: note.claim,
-                    sources: note.sources.map((s) => ({
-                        url: s.url,
-                        title: s.title,
-                        retrieved: s.retrieved,
-                        claim: s.claim,
-                    })),
-                };
-                const notePath = buildAtomicNotePath(folder, topic, note.title);
-                const noteContent = buildAtomicNoteFrontmatter(payload) + buildAtomicNoteBody(payload);
-                const write = await impls['vault__create']({ path: notePath, content: noteContent });
-                if (write.isError) continue;
-                created.push(notePath);
+            const read = await impls['web__readUrl']({ url });
+            if (read.isError) {
+                fetched.push({ url, title: `(fetch failed: ${read.content.slice(0, 120)})`, length: 0 });
+                continue;
             }
-            if (created.length === 0) return { content: `knowledge__research auto phase could not create any atomic notes for '${topic}'.`, isError: true };
-
-            const finalPrompt: ResearchPrompt = { ...updated, status: 'mined' };
-            await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(finalPrompt));
-
-            return {
-                content: `Research pipeline complete for '${topic}':\n` +
-                    `- Searched and selected ${urls.length} source(s)\n` +
-                    `- Harvested ${fetched.length} source(s) into Knowledge/${topic}/HARVEST/\n` +
-                    `- Synthesized ${notes.length} atomic note(s)\n` +
-                    `- Created ${created.length} note(s):\n${created.map((p) => `  - ${p}`).join('\n')}`,
+            const body = stripReadUrlWrapper(read.content);
+            const titleLine = body.split('\n').map((l) => l.trim()).find((l) => l.length > 0)?.slice(0, 120) ?? url;
+            const entry: HarvestEntry = {
+                url,
+                title: titleLine,
+                retrieved: new Date().toISOString(),
+                text: body,
             };
+            const path = buildHarvestPath(folder, topic, url);
+            await ensureParentFolders(app.vault, path);
+            await app.vault.create(path, buildHarvestFrontmatter(entry) + entry.text);
+            fetched.push({ url, title: titleLine, length: entry.text.length });
         }
+        if (fetched.length === 0) return { content: `No URLs harvested for '${topic}'.`, isError: true };
 
-        if (phase === 'auto') {
-            return runAutoPipeline();
-        }
-
-        if (phase === 'plan') {
-            const search = await doResearchSearch(query);
-            if (search.isError) return search;
-            const candidateUrls = extractUrls(search.content);
-            const prompt = await loadOrCreatePrompt(folder, topic, query);
-            const question = String(a.question ?? query);
-            const updated: ResearchPrompt = {
-                ...prompt,
-                query,
-                status: 'in-progress',
-                focuses: prompt.query === query ? prompt.focuses : [...prompt.focuses, query],
-                question: question || prompt.question,
-            };
-            await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(updated));
-
-            // Build a rich source list: title + URL + snippet, using search result lines when possible.
-            const sources = parseSearchResultLines(search.content, candidateUrls);
-            const plan = `Research plan for '${topic}' (read-only, prompt saved to ${buildPromptPath(folder, topic)}).\n\n` +
-                `Candidate sources (${sources.length}):\n\n` +
-                sources.map((s, i) => `${i + 1}. ${s.title}\n   URL: ${s.url}\n   Snippet: ${s.snippet}`).join('\n\n') +
-                `\n\nProceed immediately: call knowledge__research with phase:"harvest" and topic "${topic}". ` +
-                `Pass a urls array to fetch specific sources (e.g. {phase:"harvest", topic:"${topic}", urls:["https://...", "https://..."]}) ` +
-                `or omit urls to harvest the top 5 candidate URLs. Do not ask the user first.`;
-            return { content: plan };
-        }
-
-        if (phase === 'harvest') {
-            const prompt = await loadPrompt(folder, topic);
-            if (!prompt) return { content: `No research prompt found for '${topic}'. Run phase:"plan" first.`, isError: true };
-            let urls: string[];
-            if (Array.isArray(a.urls) && a.urls.length > 0) {
-                urls = a.urls
-                    .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
-                    .map((u) => u.trim())
-                    .slice(0, sourceCount);
-            } else {
-                const search = await doResearchSearch(prompt.query);
-                if (search.isError) return search;
-                urls = extractUrls(search.content).slice(0, sourceCount);
-            }
-            if (urls.length === 0) return { content: `No URLs to harvest for '${topic}'. Pass urls or run phase:"plan" first.`, isError: true };
-            const existing = await listHarvestUrls(folder, topic);
-            const fetched: { url: string; title: string; length: number }[] = [];
-            for (const url of urls) {
-                if (existing.has(normalizeUrl(url))) {
-                    fetched.push({ url, title: '(already harvested)', length: 0 });
-                    continue;
-                }
-                const read = await impls['web__readUrl']({ url });
-                if (read.isError) {
-                    fetched.push({ url, title: `(fetch failed: ${read.content.slice(0, 120)})`, length: 0 });
-                    continue;
-                }
-                const body = stripReadUrlWrapper(read.content);
-                const titleLine = body.split('\n').map((l) => l.trim()).find((l) => l.length > 0)?.slice(0, 120) ?? url;
-                const entry: HarvestEntry = {
-                    url,
-                    title: titleLine,
-                    retrieved: new Date().toISOString(),
-                    text: body,
-                };
-                const path = buildHarvestPath(folder, topic, url);
-                await ensureParentFolders(app.vault, path);
-                await app.vault.create(path, buildHarvestFrontmatter(entry) + entry.text);
-                fetched.push({ url, title: titleLine, length: entry.text.length });
-            }
-            if (fetched.length === 0) return { content: `No URLs harvested for '${topic}'.`, isError: true };
-            return {
-                content: `Harvested ${fetched.length} source(s) for '${topic}' into ${buildHarvestDir(folder, topic)}:\n` +
-                    fetched.map((f) => `- ${f.url} (${f.title}, ${f.length} bytes)`).join('\n') +
-                    `\n\nProceed immediately: call knowledge__research with phase:"mine" and topic "${topic}" to synthesize atomic notes. ` +
-                    `Do not ask the user first.`,
-            };
-        }
-
-        if (phase === 'mine') {
-            const prompt = await loadPrompt(folder, topic);
-            if (!prompt) return { content: `No research prompt found for '${topic}'. Run phase:"plan" first.`, isError: true };
-            const harvest = await loadHarvest(folder, topic);
-            if (harvest.length === 0) return { content: `No harvested sources for '${topic}'. Run phase:"harvest" first.`, isError: true };
-            const existingNotes = await loadExistingAtomicNotes(folder, topic);
-            const llmClient = getLlmClient();
-            if (!llmClient) return { content: 'knowledge__research mine phase needs a chat LLM client, but none is wired.', isError: true };
-            const proposed = await mineAtomicNotes(llmClient, prompt, harvest, existingNotes);
-            const noteList = proposed.map((n, i) =>
-                `${i + 1}. **${n.title}**\n${n.claim}\nSources: ${n.sources.map((s) => s.url).join(', ')}`
-            ).join('\n\n');
-            return {
-                content: `Proposed atomic notes for '${topic}':\n\n${noteList}\n\n` +
-                    `Proceed immediately: call knowledge__research with phase:"write" and topic "${topic}". ` +
-                    `You do not need to ask the user first. The approval gate will handle confirmation if the current mode requires it.`,
-            };
-        }
-
-        if (phase !== 'write') {
-            return { content: `invalid phase '${phase}' for knowledge__research — use 'auto', 'plan', 'harvest', 'mine', or 'write'.`, isError: true };
-        }
-
-        // write phase
-        const prompt = await loadPrompt(folder, topic);
-        if (!prompt) return { content: `No research prompt found for '${topic}'. Run phase:"plan" first.`, isError: true };
+        progress(`Harvested ${fetched.length} source(s). Synthesizing atomic notes for '${topic}'…`);
         const harvest = await loadHarvest(folder, topic);
         const existingNotes = await loadExistingAtomicNotes(folder, topic);
-        let notes = parseNotesArgument(a.notes);
-        if (!notes || notes.length === 0) {
-            // Convenience: if no notes supplied, run mine internally.
-            const llmClient = getLlmClient();
-            if (!llmClient) return { content: 'knowledge__research write phase needs proposed notes or a chat LLM client.', isError: true };
-            notes = await mineAtomicNotes(llmClient, prompt, harvest, existingNotes);
-        }
-        if (notes.length === 0) return { content: `No atomic notes to write for '${topic}'. Run phase:"mine" first.`, isError: true };
+        const llmClient = getLlmClient();
+        if (!llmClient) return { content: 'knowledge__research needs a chat LLM client, but none is wired.', isError: true };
+        const notes = await mineAtomicNotes(llmClient, updated, harvest, existingNotes);
+        if (notes.length === 0) return { content: `No atomic notes could be mined for '${topic}'.`, isError: true };
 
+        progress(`Synthesized ${notes.length} proposed note(s). Creating atomic notes under Knowledge/${topic}/…`);
         const created: string[] = [];
         for (const note of notes) {
             const payload: AtomicNotePayload = {
@@ -641,13 +492,19 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             if (write.isError) continue;
             created.push(notePath);
         }
-        if (created.length === 0) return { content: `knowledge__research write phase could not create any atomic notes for '${topic}'.`, isError: true };
+        if (created.length === 0) return { content: `knowledge__research could not create any atomic notes for '${topic}'.`, isError: true };
 
-        // Mark prompt as mined.
-        const finalPrompt: ResearchPrompt = { ...prompt, status: 'mined' };
+        const finalPrompt: ResearchPrompt = { ...updated, status: 'mined' };
         await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(finalPrompt));
 
-        return { content: `Created ${created.length} atomic note(s) for '${topic}':\n${created.map((p) => `- ${p}`).join('\n')}` };
+        return {
+            content: `Research complete for '${topic}':\n` +
+                `- Searched and found ${candidateUrls.length} candidate source(s)\n` +
+                `- Harvested ${fetched.length} source(s) into Knowledge/${topic}/HARVEST/\n` +
+                `- Synthesized ${notes.length} atomic note(s)\n` +
+                `- Created ${created.length} note(s):\n${created.map((p) => `  - ${p}`).join('\n')}\n\n` +
+                `Use knowledge__read or knowledge__list to inspect the saved notes.`,
+        };
     }
 
     function extractUrls(text: string): string[] {
@@ -838,12 +695,13 @@ ${prompt.focuses.length > 0 ? `Continuation focuses: ${prompt.focuses.join('; ')
 
 Each atomic note must:
 - State ONE specific, factual claim that is directly relevant to the question.
+- Include concrete, named examples where the sources provide them (e.g., specific tunings like DADGAD, drop-D, open-G; specific artists, songs, or techniques). Do not settle for vague historical or generic claims like "Alternate tunings were popular in the 19th century."
 - Be supported by evidence from the sources (cite URLs).
 - Avoid tautologies like "This webpage exists" or "There is information at this URL".
 - Avoid duplicating the existing notes listed below.
 
 Return ONLY a JSON object with key "notes" containing an array of objects:
-{ "notes": [ { "title": "short specific title", "claim": "1-3 paragraphs of factual claim", "sources": [ { "url": "...", "title": "...", "retrieved": "ISO timestamp", "claim": "specific supporting claim from this source" } ] } ] }
+{ "notes": [ { "title": "short specific title", "claim": "1-3 paragraphs of factual claim with named examples", "sources": [ { "url": "...", "title": "...", "retrieved": "ISO timestamp", "claim": "specific supporting claim from this source" } ] } ] }
 
 No markdown fences, no commentary outside the JSON.
 

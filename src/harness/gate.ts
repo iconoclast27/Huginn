@@ -48,11 +48,9 @@ export function buildApprovalRequest(
     const path = typeof resolved.path === 'string' ? resolved.path as string : '';
     const newPath = typeof resolved.newPath === 'string' ? resolved.newPath as string : '';
 
-    // ADR 14: knowledge mutations don't carry a path/content pair, so the
-    // generic content diff would render as "No changes." Build a descriptive
-    // diff that names the topic folder or atomic note being created.
-    const phase = typeof resolved.phase === 'string' ? resolved.phase.toLowerCase() : '';
-    if (name === 'knowledge__research' && phase === 'write') {
+    // ADR 14 + Addendum B: knowledge__research is a single-call full pipeline;
+    // build a descriptive diff that names the topic folder being created.
+    if (name === 'knowledge__research') {
         const topic = String(resolved.topic ?? '');
         const query = String(resolved.query ?? topic);
         const target = topic ? `Knowledge/${topic}/` : '';
@@ -141,11 +139,8 @@ export async function routeThroughGate(
     // the ROUTER enforces it, so a client-wiring slip cannot quietly gate a read.
     const verb = MANIFEST.find((v) => v.name === name);
     if (verb === undefined) return { decision: 'not-gated' };
-    // ADR 14 + Addendum A: knowledge__research plan/harvest/mine phases are read-only
-    // and ungated; only phase:"write" creates vault notes and is gated.
-    const resolved = (request.output ?? {}) as Record<string, unknown>;
-    const phase = typeof resolved.phase === 'string' ? resolved.phase : '';
-    if (name === 'knowledge__research' && ['plan', 'harvest', 'mine'].includes(phase)) return { decision: 'not-gated' };
+    // ADR 14 + Addendum B: knowledge__research is a single-call full pipeline;
+    // any call may create vault notes, so it is always gated as a mutation.
     if (!verb.mutation) return { decision: 'not-gated' };
 
     if (policy.mode === 'NEVER') {
