@@ -222,10 +222,13 @@ export interface TurnOutcome {
     rounds: number;
     calls: TurnCallRecord[];
     notices: string[];
+    /** Content of the last successfully applied tool call, if any. Used as a
+     *  fallback when the model returns an empty final answer. */
+    lastToolResult?: string;
 }
 
 export async function runTurn(userText: string, opts: TurnOptions): Promise<TurnOutcome> {
-    const outcome: TurnOutcome = { endedBy: 'cap', answer: null, rounds: 0, calls: [], notices: [] };
+    const outcome: TurnOutcome = { endedBy: 'cap', answer: null, rounds: 0, calls: [], notices: [], lastToolResult: undefined };
     const systemText = (opts.systemPrompt ? `${opts.systemPrompt}\n\n` : '') + TOOL_DATA_STANCE;
     const messages: TurnMessage[] = [
         { role: 'system', content: systemText },
@@ -364,6 +367,7 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
             if (traceOn) { laneTrace(`applied=${call.name} gated=${gated} bytes=${res.content.length} err=${res.isError === true}`); }
             messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: res.isError === true ? true : undefined, content: wrapToolData(res.content, call.name, call.id) });
             outcome.calls.push({ name: call.name, gated, decision: 'applied', toolCallId: call.id });
+            if (res.isError !== true) outcome.lastToolResult = res.content;
             if ((opts.webToolClass ?? webClassFromManifest)(call.name)) webReadingExecuted = true;
         }
     }

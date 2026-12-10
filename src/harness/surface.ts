@@ -513,7 +513,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
                 `- Harvested ${fetched.length} source(s) into Knowledge/${topic}/HARVEST/\n` +
                 `- Synthesized ${notes.length} atomic note(s)\n` +
                 `- Created ${created.length} note(s):\n${created.map((p) => `  - ${p}`).join('\n')}\n\n` +
-                `Use knowledge__read or knowledge__list to inspect the saved notes.`,
+                `Answer the user with a brief summary of what was saved. Do not make another tool call.`,
         };
     }
 
