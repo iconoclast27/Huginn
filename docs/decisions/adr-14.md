@@ -28,6 +28,33 @@
 - Machine half: `src/fixtures/f42.ts` and `src/fixtures/f43.ts` re-anchored; new `src/fixtures/f56.ts` exercises helpers.
 - Docket row R25 added to the Huginn pointer stub, pointing here.
 
+## 2a. Dated addendum — staged pipeline + SEARXNG backend option (2026-12-10)
+
+Ruled by Dan's act: *“Yes, we'll go with passing an engines parameter to Huginn.”*
+
+The implementation was extended from the original two-phase design to a **four-phase staged pipeline** (`plan` → `harvest` → `mine` → `write`) so the user can review sources before the gated `write` phase. This shape was already smoke-shipped before this addendum; the addendum records the SEARXNG backend choice that lands with it.
+
+1. `knowledge__research` plan/harvest phases now use a **configurable search backend**: DuckDuckGo Lite or SEARXNG. The backend is selected by a new `knowledgeSearchEngine` setting (`'duckduckgo' | 'searxng'`, default `'duckduckgo'`).
+2. When the backend is SEARXNG, a second setting `knowledgeSearxngEngines` (default `google_cse,brave,bing,wiby,mwmbl`) is passed as the SearXNG `engines` query parameter. This prevents Google CSE from drowning out the other 260 compiled engines by forcing a diverse engine mix.
+3. `web__searxng` gains an optional `engines` parameter, and `knowledge__research` gains an optional `searchEngines` parameter that overrides the setting for a single research topic. This lets the model/user tune source quality per query (e.g. `"wiby,mwmbl"` for indie-web sources).
+4. UI: settings tab adds a dropdown for the research backend and a text row for the SEARXNG engine list, alongside the existing SEARXNG URL row.
+5. Teach text: system prompt, bundled recipe, and disk recipe updated to mention the backend/engine options.
+6. Pure helper `buildSearxngSearchUrl` added to `src/harness/web-search-format.ts` so fixtures can test URL construction without loading Obsidian APIs. Fixture `f51` extended with V9 checks.
+
+## 2b. Dated addendum — model-curated harvest (2026-12-10)
+
+Ruled by Dan's act: *"Yes, I approve the design change."*
+
+The blind top-5 harvest was the bigger quality problem: the pipeline re-ran the search in `harvest` and fetched the top URLs regardless of relevance. This addendum makes the **model curate the sources**.
+
+1. `phase:"plan"` now returns the full candidate source list (title, URL, snippet) instead of sampling only three snippets. The tool result explicitly tells the model to review the list and call `phase:"harvest"` with a `urls` array of chosen sources.
+2. `phase:"harvest"` accepts an optional `urls` array:
+   - If provided, harvest fetches exactly those URLs (up to 10).
+   - If omitted, it falls back to the previous behavior: re-run the search and harvest the top 5 candidate URLs.
+3. `knowledge__research` schema gains a `urls` parameter; manifest description, system prompt, and recipes updated to teach the model to select sources from the plan.
+4. `src/harness/surface.ts` adds a pure `parseSearchResultLines` helper to extract title/URL/snippet triples from `formatWebResults` output.
+5. Fixture `f60` extended with V3 to verify `harvest` with explicit `urls` remains not-gated. Fixture chain re-measured 32 × GREEN exit 0, typecheck exit 0.
+
 ## 3. Consequences
 
 - A single manifest entry serves both read and write phases; the gate and executor read the `phase` parameter to decide routing. This is the disclosed cost of Hybrid C.

@@ -31,7 +31,7 @@ Each atomic note has frontmatter (topic, sources with url/title/retrieved/claim,
 After writing, you may read the saved notes with knowledge__read or list them with knowledge__list.
 
 # Skill Hint
-Use knowledge__research for research that produces saved notes. Run all four phases in order: plan → harvest → mine → write. Plan saves the prompt to Knowledge/{topic}/PROMPT.md and returns candidate sources. Harvest fetches the top 5 sources into Knowledge/{topic}/HARVEST/. Mine returns proposed atomic notes. Write creates the notes and is the only gated phase. Never call phase:"write" without the user's explicit yes.
+Use knowledge__research for research that produces saved notes. Run all four phases in order: plan → harvest → mine → write. Plan saves the prompt to Knowledge/{topic}/PROMPT.md and returns candidate sources with titles, URLs, and snippets. Harvest fetches URLs selected from the plan into Knowledge/{topic}/HARVEST/ — pass a urls array to choose specific sources, or omit urls to harvest the top 5 candidates. Mine returns proposed atomic notes. Write creates the notes and is the only gated phase. Never call phase:"write" without the user's explicit yes. The research backend and default engine mix are configured in Huginn settings; pass searchEngines to override the mix for one topic (e.g. "google_cse,brave,bing" for mainstream results or "wiby,mwmbl" for indie-web sources).
 
 # Output Contract
 {

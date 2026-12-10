@@ -13,7 +13,7 @@
 
 import { requestUrl } from 'obsidian';
 import type { RequestUrlResponse } from 'obsidian';
-import { formatWebResults, parseSearxngResults, parseDdgLiteHtml } from './web-search-format.ts';
+import { formatWebResults, parseSearxngResults, parseDdgLiteHtml, buildSearxngSearchUrl } from './web-search-format.ts';
 import type { WebSearchResult } from './web-search-format.ts';
 
 export type { WebSearchResult } from './web-search-format.ts';
@@ -58,22 +58,23 @@ export async function searchDuckDuckGo(
     }
 }
 
-/** SEARXNG JSON search via Obsidian requestUrl. */
+/** SEARXNG JSON search via Obsidian requestUrl.
+ *  @param engines optional comma-separated engine list passed as the SearXNG `engines` query parameter. */
 export async function searchSearxng(
     baseUrl: string,
     query: string,
+    engines?: string,
     requester: SearchUrlRequester = requestUrl,
 ): Promise<{ content: string; isError?: boolean }> {
     const trimmed = query.trim();
     if (!trimmed) {
         return { content: 'SEARXNG search query was empty.', isError: true };
     }
-    const cleanUrl = baseUrl.replace(/\/$/, '');
-    const searchUrl = `${cleanUrl}/search?q=${encodeURIComponent(trimmed)}&format=json`;
+    const searchUrl = buildSearxngSearchUrl(baseUrl, trimmed, engines);
     try {
         const response = await requester({ url: searchUrl, method: 'GET' });
         if (response.status !== 200) {
-            return { content: `SEARXNG returned HTTP ${response.status} at ${cleanUrl}`, isError: true };
+            return { content: `SEARXNG returned HTTP ${response.status} at ${baseUrl.replace(/\/$/, '')}`, isError: true };
         }
         const results = parseSearxngResults(response.json);
         if (results.length === 0) {

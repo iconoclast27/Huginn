@@ -16,6 +16,19 @@ export interface WebSearchResult {
 const RESULT_CAP = 10;
 const SNIPPET_CAP = 300;
 
+/** Build a SEARXNG JSON search URL. Pure helper (no Obsidian imports). */
+export function buildSearxngSearchUrl(baseUrl: string, query: string, engines?: string): string {
+    const cleanUrl = baseUrl.replace(/\/$/, '');
+    let url = `${cleanUrl}/search?q=${encodeURIComponent(query.trim())}&format=json`;
+    const engineList = typeof engines === 'string'
+        ? engines.split(',').map((e) => e.trim()).filter((e) => e.length > 0).join(',')
+        : '';
+    if (engineList.length > 0) {
+        url += `&engines=${encodeURIComponent(engineList)}`;
+    }
+    return url;
+}
+
 function clipSnippet(text: string): string {
     return text.length <= SNIPPET_CAP ? text : `${text.slice(0, SNIPPET_CAP)}…`;
 }

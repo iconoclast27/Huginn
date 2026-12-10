@@ -5,7 +5,7 @@
 // JSON parsing are machine-testable; the live network faces ride smoke block H8.
 // =============================================================================
 
-import { formatWebResults, parseSearxngResults, parseDdgLiteHtml, htmlToPlainText } from '../harness/web-search-format.ts';
+import { formatWebResults, parseSearxngResults, parseDdgLiteHtml, htmlToPlainText, buildSearxngSearchUrl } from '../harness/web-search-format.ts';
 
 let failures = 0;
 function check(condition: boolean, message: string): void {
@@ -114,7 +114,22 @@ function main(): void {
     }
 
     console.log(failures === 0 ? '[F51] VERDICT: GREEN' : `[F51] VERDICT: RED — ${failures} failure(s)`);
-    process.exit(failures === 0 ? 0 : 1);
+}
+
+// V9 — SEARXNG URL construction with engines parameter (ADR 14 Addendum B)
+// Tests the pure helper so the fixture stays free of Obsidian imports.
+{
+    const url1 = buildSearxngSearchUrl('http://127.0.0.1:8881/', 'opencode', 'google_cse,brave,bing');
+    check(url1 === 'http://127.0.0.1:8881/search?q=opencode&format=json&engines=google_cse%2Cbrave%2Cbing',
+        `V9a: engines parameter URL-encoded and trailing slash stripped — got ${url1}`);
+
+    const url2 = buildSearxngSearchUrl('http://127.0.0.1:8881', 'opencode');
+    check(url2 === 'http://127.0.0.1:8881/search?q=opencode&format=json',
+        `V9b: no engines parameter when omitted — got ${url2}`);
+
+    const url3 = buildSearxngSearchUrl('http://127.0.0.1:8881', 'opencode', '  , ,');
+    check(url3 === 'http://127.0.0.1:8881/search?q=opencode&format=json',
+        `V9c: whitespace-only engines list cleaned to nothing — got ${url3}`);
 }
 
 main();

@@ -498,6 +498,30 @@ class HuginnSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
+            .setName('Research search engine')
+            .setDesc('Backend used by knowledge__research plan/harvest phases. DuckDuckGo Lite works without setup; SEARXNG requires a reachable instance above.')
+            .addDropdown((dropdown) => dropdown
+                .addOption('duckduckgo', 'DuckDuckGo Lite')
+                .addOption('searxng', 'SEARXNG')
+                .setValue(this.plugin.settings.knowledgeSearchEngine)
+                .onChange(async (value) => {
+                    this.plugin.settings.knowledgeSearchEngine = value as 'duckduckgo' | 'searxng';
+                    await this.plugin.saveData(this.plugin.settings);
+                }));
+
+        new Setting(containerEl)
+            .setName('SEARXNG research engines')
+            .setDesc('Comma-separated engine list passed to SEARXNG when the research backend is SEARXNG. Default: google_cse,brave,bing,wiby,mwmbl. Examples: "google_cse,brave,bing" for mainstream; "wiby,mwmbl" for indie web.')
+            .addText((text) => text
+                .setPlaceholder('google_cse,brave,bing,wiby,mwmbl')
+                .setValue(this.plugin.settings.knowledgeSearxngEngines)
+                .onChange(async (value) => {
+                    const cleaned = value.split(',').map((e) => e.trim()).filter((e) => e.length > 0).join(',');
+                    this.plugin.settings.knowledgeSearxngEngines = cleaned;
+                    await this.plugin.saveData(this.plugin.settings);
+                }));
+
+        new Setting(containerEl)
             .setName('Knowledge folder')
             .setDesc('Base vault-relative folder for atomic knowledge notes. Default: Knowledge/')
             .addText((text) => text

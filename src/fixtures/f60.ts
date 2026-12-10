@@ -48,6 +48,14 @@ async function main(): Promise<void> {
     }, undefined, { mode: 'YOLO' });
     check('V2 write phase is gated (YOLO auto-approved)', writeOutcome.decision === 'approved', writeOutcome.decision);
 
+    // V3 — harvest with explicit urls is still not-gated (ADR-14 Addendum C: model-curated harvest)
+    const curatedOutcome = await routeThroughGate(fakeGate, 'knowledge__research', {
+        output: { topic: 'My Topic', phase: 'harvest', query: 'my topic research', urls: ['https://example.com/one', 'https://example.com/two'] },
+        diffText: JSON.stringify({ changes: [] }),
+        recipeName: 'knowledge__research',
+    });
+    check('V3 harvest with explicit urls is not-gated', curatedOutcome.decision === 'not-gated', curatedOutcome.decision);
+
     console.log(failures === 0 ? '[F60] VERDICT: GREEN' : `[F60] VERDICT: RED — ${failures} failure(s)`);
     process.exit(failures === 0 ? 0 : 1);
 }

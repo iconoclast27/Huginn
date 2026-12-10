@@ -19,6 +19,9 @@ export type ApprovalMode = 'NEVER' | 'ASK' | 'AUTOAPPROVE' | 'YOLO';
 /** ADR 12: which chat-provider anatomy the transport speaks. */
 export type ProviderKind = 'ollama' | 'openai-compat';
 
+/** ADR 14 Addendum B: which search backend knowledge__research uses. */
+export type ResearchSearchEngine = 'duckduckgo' | 'searxng';
+
 /** Memory Feedback Loop, Step 8 (2026-11-23): per-kind retrieval budgets and the three
  *  score weights a tester can tune. Names mirror ranker.ts budgets and MemoryWeights.
  *  Conform 2026-11-26: the corrections kind's budgets were dropped with the kind (Dan's D-12). */
@@ -57,6 +60,10 @@ export interface HuginnSettings {
     webEnabled: boolean;
     /** ADR-02 extension: base URL of the SEARXNG instance for web__searxng. */
     webSearxngUrl: string;
+    /** ADR 14 Addendum B: search backend for knowledge__research. */
+    knowledgeSearchEngine: ResearchSearchEngine;
+    /** ADR 14 Addendum B: comma-separated SEARXNG engine list for knowledge__research. */
+    knowledgeSearxngEngines: string;
     /** ADR 13: byte cap for a single image read (5 MB default). */
     imageByteCap: number;
     /** ADR 13: longest edge cap for a single image read (1024 px default).
@@ -92,6 +99,8 @@ export const DEFAULT_SETTINGS: HuginnSettings = {
     traceVerbosity: false, // ADR-02: lane trace off (settings knob)
     webEnabled: false, // adr-02: web family off (UI knob, settings home)
     webSearxngUrl: 'http://127.0.0.1:8881', // adr-02: local SEARXNG default
+    knowledgeSearchEngine: 'duckduckgo', // ADR 14 Addendum B: default research backend
+    knowledgeSearxngEngines: 'google_cse,brave,bing,wiby,mwmbl', // ADR 14 Addendum B: diverse default mix
     imageByteCap: 5 * 1024 * 1024, // ADR 13: 5 MB image cap
     imageMaxDimension: 1024, // ADR 13: longest edge cap; resize larger images before encoding
     pdfTextPageCap: 50, // ADR 13: max PDF pages per extraction
@@ -159,6 +168,13 @@ export function sanitizeSettings(saved: unknown): HuginnSettings {
     }
     if (typeof s.webSearxngUrl === 'string' && s.webSearxngUrl.length > 0) {
         out.webSearxngUrl = s.webSearxngUrl.replace(/\/$/, '');
+    }
+    if (s.knowledgeSearchEngine === 'duckduckgo' || s.knowledgeSearchEngine === 'searxng') {
+        out.knowledgeSearchEngine = s.knowledgeSearchEngine;
+    }
+    if (typeof s.knowledgeSearxngEngines === 'string') {
+        const cleaned = s.knowledgeSearxngEngines.split(',').map((e) => e.trim()).filter((e) => e.length > 0).join(',');
+        out.knowledgeSearxngEngines = cleaned.length > 0 ? cleaned : out.knowledgeSearxngEngines;
     }
     if (typeof s.imageByteCap === 'number' && Number.isFinite(s.imageByteCap) && s.imageByteCap > 0) {
         out.imageByteCap = s.imageByteCap;

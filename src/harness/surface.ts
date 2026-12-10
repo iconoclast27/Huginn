@@ -310,7 +310,8 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
     };
     impls['web__searxng'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         if (!getSettings().webEnabled) return { content: `web reading is disabled (setting off) — nothing fetched for '${String(a.query)}'.`, isError: true };
-        return searchSearxng(getSettings().webSearxngUrl, String(a.query));
+        const engines = typeof a.engines === 'string' ? a.engines : undefined;
+        return searchSearxng(getSettings().webSearxngUrl, String(a.query), engines);
     };
     impls['web__readUrl'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         if (!getSettings().webEnabled) return { content: `web reading is disabled (setting off) — nothing fetched for '${String(a.url)}'.`, isError: true };
@@ -402,11 +403,22 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         const phase = String(a.phase).trim().toLowerCase();
         const query = typeof a.query === 'string' && a.query.trim().length > 0 ? a.query.trim() : topic;
         const folder = settings.knowledgeFolder ?? 'Knowledge';
+        const searchEngines = typeof a.searchEngines === 'string' && a.searchEngines.trim().length > 0
+            ? a.searchEngines.trim()
+            : settings.knowledgeSearxngEngines;
+        const useSearxng = settings.knowledgeSearchEngine === 'searxng';
+
+        async function doResearchSearch(searchQuery: string): Promise<{ content: string; isError?: boolean }> {
+            if (useSearxng) {
+                return impls['web__searxng']({ query: searchQuery, engines: searchEngines });
+            }
+            return impls['web__search']({ query: searchQuery });
+        }
 
         if (phase === 'plan') {
-            const search = await impls['web__search']({ query });
+            const search = await doResearchSearch(query);
             if (search.isError) return search;
-            const urls = extractUrls(search.content).slice(0, 5);
+            const candidateUrls = extractUrls(search.content);
             const prompt = await loadOrCreatePrompt(folder, topic, query);
             const question = String(a.question ?? query);
             const updated: ResearchPrompt = {
@@ -418,30 +430,33 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             };
             await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(updated));
 
-            const sources: { title: string; url: string; snippet: string }[] = [];
-            for (const url of urls.slice(0, 3)) {
-                const read = await impls['web__readUrl']({ url });
-                if (read.isError) continue;
-                const body = stripReadUrlWrapper(read.content);
-                const lines = body.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
-                const title = lines[0]?.slice(0, 80) ?? url;
-                const firstPara = lines.find((l) => l.length > 20)?.slice(0, 300) ?? '';
-                sources.push({ title, url, snippet: firstPara });
-            }
-            const plan = `Research plan for '${topic}' (read-only, prompt saved to ${buildPromptPath(folder, topic)}):\n\n` +
-                (sources.length > 0
-                    ? sources.map((s, i) => `${i + 1}. ${s.title}\n   URL: ${s.url}\n   Snippet: ${s.snippet}`).join('\n\n')
-                    : `Search results:\n${search.content}`) +
-                `\n\nNext step: call knowledge__research with phase:"harvest" and topic "${topic}" to fetch the top 5 sources.`;
+            // Build a rich source list: title + URL + snippet, using search result lines when possible.
+            const sources = parseSearchResultLines(search.content, candidateUrls);
+            const plan = `Research plan for '${topic}' (read-only, prompt saved to ${buildPromptPath(folder, topic)}).\n\n` +
+                `Candidate sources (${sources.length}):\n\n` +
+                sources.map((s, i) => `${i + 1}. ${s.title}\n   URL: ${s.url}\n   Snippet: ${s.snippet}`).join('\n\n') +
+                `\n\nNext step: review the sources above. ` +
+                `Call knowledge__research with phase:"harvest" and topic "${topic}" ` +
+                `and pass a urls array of the URLs you want to fetch (e.g. {phase:"harvest", topic:"${topic}", urls:["https://...", "https://..."]}). ` +
+                `If you pass no urls, the top 5 candidate URLs will be harvested.`;
             return { content: plan };
         }
 
         if (phase === 'harvest') {
             const prompt = await loadPrompt(folder, topic);
             if (!prompt) return { content: `No research prompt found for '${topic}'. Run phase:"plan" first.`, isError: true };
-            const search = await impls['web__search']({ query: prompt.query });
-            if (search.isError) return search;
-            const urls = extractUrls(search.content).slice(0, 5);
+            let urls: string[];
+            if (Array.isArray(a.urls) && a.urls.length > 0) {
+                urls = a.urls
+                    .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+                    .map((u) => u.trim())
+                    .slice(0, 10);
+            } else {
+                const search = await doResearchSearch(prompt.query);
+                if (search.isError) return search;
+                urls = extractUrls(search.content).slice(0, 5);
+            }
+            if (urls.length === 0) return { content: `No URLs to harvest for '${topic}'. Pass urls or run phase:"plan" first.`, isError: true };
             const existing = await listHarvestUrls(folder, topic);
             const fetched: { url: string; title: string; length: number }[] = [];
             for (const url of urls) {
@@ -545,6 +560,31 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             found.add(u);
         }
         return [...found];
+    }
+
+    /** Parse formatted web search results into title/url/snippet rows. Falls back to URL-only entries for unmatched URLs. */
+    function parseSearchResultLines(text: string, urls: string[]): Array<{ title: string; url: string; snippet: string }> {
+        const resultRegex = /^(\d+)\.\s*(.*?)\n\s+(https?:\/\/\S+)(?:\n\s+(.*))?/gm;
+        const parsed: Array<{ title: string; url: string; snippet: string }> = [];
+        const seen = new Set<string>();
+        let match: RegExpExecArray | null;
+        while ((match = resultRegex.exec(text)) !== null) {
+            const rawUrl = match[3].replace(/[.,;:!?)]+$/, '');
+            const snippet = match[4] ?? '';
+            const title = (match[2] || rawUrl).trim();
+            if (!seen.has(rawUrl)) {
+                seen.add(rawUrl);
+                parsed.push({ title: title.slice(0, 120), url: rawUrl, snippet: snippet.slice(0, 400) });
+            }
+        }
+        // Fallback: any URLs not captured by the regex get URL-as-title entries.
+        for (const url of urls) {
+            if (!seen.has(url)) {
+                seen.add(url);
+                parsed.push({ title: url.slice(0, 120), url, snippet: '' });
+            }
+        }
+        return parsed.slice(0, 20);
     }
 
     /** Strip the wrapper that web__readUrl adds around extracted page text. */
