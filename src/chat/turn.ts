@@ -178,7 +178,12 @@ export class OllamaToolsClient implements TurnLlmClient {
 }
 
 // ---------- the loop ----------
-export type TurnExecutor = (resolved: Record<string, unknown>) => Promise<{ content: string; isError?: boolean }>;
+export interface TurnExecutorContext {
+    /** Emit a progress/status notice to the chat UI during a long-running call. */
+    onProgress(text: string): void;
+}
+
+export type TurnExecutor = (resolved: Record<string, unknown>, ctx?: TurnExecutorContext) => Promise<{ content: string; isError?: boolean }>;
 
 export interface TurnOptions {
     transport: TurnLlmClient;
@@ -350,7 +355,12 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                 outcome.calls.push({ name: call.name, gated, decision: 'no-executor', toolCallId: call.id });
                 continue;
             }
-            const res = await executor(verdict.resolved);
+            const progress = (text: string): void => {
+                if (traceOn) { laneTrace(`progress=${call.name}: ${text}`); }
+                opts.onNotice?.(text);
+                outcome.notices.push(text);
+            };
+            const res = await executor(verdict.resolved, { onProgress: progress });
             if (traceOn) { laneTrace(`applied=${call.name} gated=${gated} bytes=${res.content.length} err=${res.isError === true}`); }
             messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: res.isError === true ? true : undefined, content: wrapToolData(res.content, call.name, call.id) });
             outcome.calls.push({ name: call.name, gated, decision: 'applied', toolCallId: call.id });

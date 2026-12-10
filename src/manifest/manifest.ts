@@ -222,15 +222,16 @@ export const MANIFEST: readonly ManifestVerb[] = [
         surface: 'web',
     },
 
-    // --- Knowledge research: ADR 14 staged pipeline (plan/harvest read-only web access, write gated vault mutation) ---
+    // --- Knowledge research: ADR 14 staged pipeline (plan/harvest read-only web access, write/auto gated vault mutation) ---
     {
         name: 'knowledge__research',
-        description: 'Research tool for saving findings as atomic vault notes. Four phases: (1) phase:"plan" searches the web and returns candidate sources with titles, URLs, and snippets, while saving the research prompt to Knowledge/{topic}/PROMPT.md. (2) phase:"harvest" fetches URLs selected from the plan as plain text into Knowledge/{topic}/HARVEST/; pass a urls array to fetch specific sources, or omit it to harvest the top 5 candidates. (3) phase:"mine" reads the harvest and existing notes, then returns proposed atomic notes and instructs the caller to proceed to phase:"write". (4) phase:"write" creates the atomic notes under Knowledge/{topic}/; only this phase is gated, and its mutation surface is the vault, so AUTOAPPROVE is not downgraded by the web reads in plan/harvest. The search backend and engine mix are configured in Huginn settings; pass searchEngines to override the default engine list for this topic (e.g. "google_cse,brave" for mainstream sources or "wiby,mwmbl" for indie-web sources). Always cite URLs for every source you mention.',
+        description: 'Research tool for saving findings as atomic vault notes. Use phase:"auto" (recommended) to run the full pipeline in one call: search the web, harvest sources as plain text, synthesize atomic notes with the configured LLM, and write them under Knowledge/{topic}/. Pass sourceCount to control how many sources are harvested (default 5, max 50). For manual control use staged phases: (1) phase:"plan" searches and returns candidate sources; (2) phase:"harvest" fetches URLs into Knowledge/{topic}/HARVEST/; (3) phase:"mine" returns proposed atomic notes; (4) phase:"write" creates the notes. The write and auto phases are gated vault mutations; their surface is the vault, so AUTOAPPROVE is not downgraded by web reads in plan/harvest. The search backend and engine mix live in Huginn settings; pass searchEngines to override the default engine list for this topic (e.g. "google_cse,brave" for mainstream results or "wiby,mwmbl" for indie-web sources). Always cite URLs for every source you mention.',
         parameters: {
             type: 'object',
             properties: {
                 topic: { type: 'string', description: 'research topic used as the folder name under Knowledge/' },
-                phase: { type: 'string', description: '"plan" for read-only research plan, "harvest" to fetch selected sources, "mine" to synthesize proposed notes, "write" for gated atomic-note creation' },
+                phase: { type: 'string', description: '"auto" to run the full pipeline in one call (recommended), "plan" for read-only research plan, "harvest" to fetch selected sources, "mine" to synthesize proposed notes, "write" for gated atomic-note creation' },
+                sourceCount: { type: 'number', description: 'number of sources to harvest in phase:"auto" or when phase:"harvest" omits urls (default 5, max 50)' },
                 query: { type: 'string', description: 'optional search query; defaults to the topic' },
                 question: { type: 'string', description: 'optional user-facing research question; defaults to the query/topic' },
                 notes: { type: 'array', description: 'optional array of proposed atomic notes for phase:"write" — each object has {title, claim, sources: [{url, title, retrieved, claim}]}. If omitted, write re-runs mine internally.' },

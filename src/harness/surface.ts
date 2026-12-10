@@ -46,7 +46,7 @@ import { ensureParentFolders } from './vault-helpers.ts';
 import { normalizeKnowledgeFolder, buildAtomicNotePath, buildPromptPath, buildHarvestDir, buildHarvestPath, buildPromptContent, parsePromptContent, buildHarvestFrontmatter, buildAtomicNoteFrontmatter, buildAtomicNoteBody, type ResearchPrompt, type HarvestEntry } from './knowledge-helpers.ts';
 import type { VaultReader } from './obsidian-vault.ts';
 import type { MuninnApi, SemanticSearchResult, Hit } from '../muninn-api.ts';
-import type { TurnExecutor } from '../chat/turn.ts';
+import type { TurnExecutor, TurnExecutorContext } from '../chat/turn.ts';
 import type { HuginnSettings } from '../settings.ts';
 import type { AtomicNotePayload, KnowledgeSource } from './knowledge-helpers.ts';
 import type { ChatLlmClient } from '../llm/client.ts';
@@ -107,7 +107,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
 
     // Impl shape: every impl answers {content[, isError]} and never gates —
     // gating is the router's (gate.ts); this map is the surface's reach.
-    const impls: Record<string, (a: Record<string, unknown>) => Promise<{ content: string; isError?: boolean }>> = {};
+    const impls: Record<string, (a: Record<string, unknown>, ctx?: TurnExecutorContext) => Promise<{ content: string; isError?: boolean }>> = {};
 
     // --- structure reads (verb-surface §1/§2) ---
     impls['vault__listFolder'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
@@ -393,7 +393,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
     };
 
     // --- knowledge research: ADR 14 + Addendum A staged pipeline ---
-    async function runKnowledgeResearch(a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> {
+    async function runKnowledgeResearch(a: Record<string, unknown>, ctx?: TurnExecutorContext): Promise<{ content: string; isError?: boolean }> {
         const settings = getSettings();
         if (!settings.webEnabled) {
             return { content: 'web reading is disabled (setting off) — knowledge research cannot fetch sources.', isError: true };
@@ -407,12 +407,107 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             ? a.searchEngines.trim()
             : settings.knowledgeSearxngEngines;
         const useSearxng = settings.knowledgeSearchEngine === 'searxng';
+        const sourceCount = Math.max(1, Math.min(50, Number(a.sourceCount) > 0 ? Number(a.sourceCount) : 5));
+        const progress = (text: string): void => ctx?.onProgress(text);
 
         async function doResearchSearch(searchQuery: string): Promise<{ content: string; isError?: boolean }> {
             if (useSearxng) {
                 return impls['web__searxng']({ query: searchQuery, engines: searchEngines });
             }
             return impls['web__search']({ query: searchQuery });
+        }
+
+        async function runAutoPipeline(): Promise<{ content: string; isError?: boolean }> {
+            progress(`Researching '${topic}' — searching for up to ${sourceCount} sources…`);
+            const search = await doResearchSearch(query);
+            if (search.isError) return search;
+            const candidateUrls = extractUrls(search.content);
+            const prompt = await loadOrCreatePrompt(folder, topic, query);
+            const question = String(a.question ?? query);
+            const updated: ResearchPrompt = {
+                ...prompt,
+                query,
+                status: 'in-progress',
+                focuses: prompt.query === query ? prompt.focuses : [...prompt.focuses, query],
+                question: question || prompt.question,
+            };
+            await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(updated));
+
+            const urls = candidateUrls.slice(0, sourceCount);
+            if (urls.length === 0) return { content: `No sources found for '${topic}'.`, isError: true };
+
+            progress(`Planning complete. Harvesting ${urls.length} source(s) for '${topic}'…`);
+            const existing = await listHarvestUrls(folder, topic);
+            const fetched: { url: string; title: string; length: number }[] = [];
+            for (const url of urls) {
+                if (existing.has(normalizeUrl(url))) {
+                    fetched.push({ url, title: '(already harvested)', length: 0 });
+                    continue;
+                }
+                const read = await impls['web__readUrl']({ url });
+                if (read.isError) {
+                    fetched.push({ url, title: `(fetch failed: ${read.content.slice(0, 120)})`, length: 0 });
+                    continue;
+                }
+                const body = stripReadUrlWrapper(read.content);
+                const titleLine = body.split('\n').map((l) => l.trim()).find((l) => l.length > 0)?.slice(0, 120) ?? url;
+                const entry: HarvestEntry = {
+                    url,
+                    title: titleLine,
+                    retrieved: new Date().toISOString(),
+                    text: body,
+                };
+                const path = buildHarvestPath(folder, topic, url);
+                await ensureParentFolders(app.vault, path);
+                await app.vault.create(path, buildHarvestFrontmatter(entry) + entry.text);
+                fetched.push({ url, title: titleLine, length: entry.text.length });
+            }
+            if (fetched.length === 0) return { content: `No URLs harvested for '${topic}'.`, isError: true };
+
+            progress(`Harvested ${fetched.length} source(s). Synthesizing atomic notes for '${topic}'…`);
+            const harvest = await loadHarvest(folder, topic);
+            const existingNotes = await loadExistingAtomicNotes(folder, topic);
+            const llmClient = getLlmClient();
+            if (!llmClient) return { content: 'knowledge__research auto phase needs a chat LLM client, but none is wired.', isError: true };
+            const notes = await mineAtomicNotes(llmClient, updated, harvest, existingNotes);
+            if (notes.length === 0) return { content: `No atomic notes could be mined for '${topic}'.`, isError: true };
+
+            progress(`Synthesized ${notes.length} proposed note(s). Creating atomic notes under Knowledge/${topic}/…`);
+            const created: string[] = [];
+            for (const note of notes) {
+                const payload: AtomicNotePayload = {
+                    topic,
+                    title: note.title,
+                    atomic_note: note.claim,
+                    sources: note.sources.map((s) => ({
+                        url: s.url,
+                        title: s.title,
+                        retrieved: s.retrieved,
+                        claim: s.claim,
+                    })),
+                };
+                const notePath = buildAtomicNotePath(folder, topic, note.title);
+                const noteContent = buildAtomicNoteFrontmatter(payload) + buildAtomicNoteBody(payload);
+                const write = await impls['vault__create']({ path: notePath, content: noteContent });
+                if (write.isError) continue;
+                created.push(notePath);
+            }
+            if (created.length === 0) return { content: `knowledge__research auto phase could not create any atomic notes for '${topic}'.`, isError: true };
+
+            const finalPrompt: ResearchPrompt = { ...updated, status: 'mined' };
+            await writeVaultFile(buildPromptPath(folder, topic), buildPromptContent(finalPrompt));
+
+            return {
+                content: `Research pipeline complete for '${topic}':\n` +
+                    `- Searched and selected ${urls.length} source(s)\n` +
+                    `- Harvested ${fetched.length} source(s) into Knowledge/${topic}/HARVEST/\n` +
+                    `- Synthesized ${notes.length} atomic note(s)\n` +
+                    `- Created ${created.length} note(s):\n${created.map((p) => `  - ${p}`).join('\n')}`,
+            };
+        }
+
+        if (phase === 'auto') {
+            return runAutoPipeline();
         }
 
         if (phase === 'plan') {
@@ -449,11 +544,11 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
                 urls = a.urls
                     .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
                     .map((u) => u.trim())
-                    .slice(0, 10);
+                    .slice(0, sourceCount);
             } else {
                 const search = await doResearchSearch(prompt.query);
                 if (search.isError) return search;
-                urls = extractUrls(search.content).slice(0, 5);
+                urls = extractUrls(search.content).slice(0, sourceCount);
             }
             if (urls.length === 0) return { content: `No URLs to harvest for '${topic}'. Pass urls or run phase:"plan" first.`, isError: true };
             const existing = await listHarvestUrls(folder, topic);
@@ -510,7 +605,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         }
 
         if (phase !== 'write') {
-            return { content: `invalid phase '${phase}' for knowledge__research — use 'plan', 'harvest', 'mine', or 'write'.`, isError: true };
+            return { content: `invalid phase '${phase}' for knowledge__research — use 'auto', 'plan', 'harvest', 'mine', or 'write'.`, isError: true };
         }
 
         // write phase
@@ -792,7 +887,7 @@ ${harvestContext}${existingContext}`;
         }
     }
 
-    impls['knowledge__research'] = (a) => runKnowledgeResearch(a);
+    impls['knowledge__research'] = (a: Record<string, unknown>, ctx?: TurnExecutorContext) => runKnowledgeResearch(a, ctx);
     impls['knowledge__add'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
         const settings = getSettings();
         const topic = String(a.topic).trim();
