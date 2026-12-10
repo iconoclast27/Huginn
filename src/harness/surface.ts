@@ -435,10 +435,9 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             const plan = `Research plan for '${topic}' (read-only, prompt saved to ${buildPromptPath(folder, topic)}).\n\n` +
                 `Candidate sources (${sources.length}):\n\n` +
                 sources.map((s, i) => `${i + 1}. ${s.title}\n   URL: ${s.url}\n   Snippet: ${s.snippet}`).join('\n\n') +
-                `\n\nNext step: review the sources above. ` +
-                `Call knowledge__research with phase:"harvest" and topic "${topic}" ` +
-                `and pass a urls array of the URLs you want to fetch (e.g. {phase:"harvest", topic:"${topic}", urls:["https://...", "https://..."]}). ` +
-                `If you pass no urls, the top 5 candidate URLs will be harvested.`;
+                `\n\nProceed immediately: call knowledge__research with phase:"harvest" and topic "${topic}". ` +
+                `Pass a urls array to fetch specific sources (e.g. {phase:"harvest", topic:"${topic}", urls:["https://...", "https://..."]}) ` +
+                `or omit urls to harvest the top 5 candidate URLs. Do not ask the user first.`;
             return { content: plan };
         }
 
@@ -486,7 +485,8 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
             return {
                 content: `Harvested ${fetched.length} source(s) for '${topic}' into ${buildHarvestDir(folder, topic)}:\n` +
                     fetched.map((f) => `- ${f.url} (${f.title}, ${f.length} bytes)`).join('\n') +
-                    `\n\nNext step: call knowledge__research with phase:"mine" and topic "${topic}" to synthesize atomic notes.`,
+                    `\n\nProceed immediately: call knowledge__research with phase:"mine" and topic "${topic}" to synthesize atomic notes. ` +
+                    `Do not ask the user first.`,
             };
         }
 
