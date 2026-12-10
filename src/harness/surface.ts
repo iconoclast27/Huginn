@@ -92,11 +92,11 @@ export interface SurfaceRead {
 export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | null, getSettings: () => HuginnSettings, getLlmClient: () => ChatLlmClient | null = () => null): Record<string, TurnExecutor> {
     const reader: VaultReader = new ObsidianVaultReader(app);
 
-    const guard = (name: string, body: () => Promise<{ content: string; isError?: boolean }>): Promise<{ content: string; isError?: boolean }> => {
+    const guard = async (name: string, body: () => Promise<{ content: string; isError?: boolean }>): Promise<{ content: string; isError?: boolean }> => {
         try {
-            return body();
+            return await body();
         } catch (e) {
-            return Promise.resolve({ content: `'${name}' failed: ${(e as Error).message} — nothing was applied beyond this point.`, isError: true });
+            return { content: `'${name}' failed: ${(e as Error).message} — nothing was applied beyond this point.`, isError: true };
         }
     };
 
@@ -638,7 +638,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
 
     async function listHarvestUrls(folder: string, topic: string): Promise<Set<string>> {
         const dir = buildHarvestDir(folder, topic);
-        const folderObj = app.vault.getFolderByPath(dir);
+        const folderObj = app.vault.getFolderByPath(dir.replace(/\/$/, ''));
         const urls = new Set<string>();
         if (!folderObj) return urls;
         const files = folderObj.children.filter((c) => c instanceof TFile) as TFile[];
@@ -657,7 +657,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
 
     async function loadHarvest(folder: string, topic: string): Promise<HarvestEntry[]> {
         const dir = buildHarvestDir(folder, topic);
-        const folderObj = app.vault.getFolderByPath(dir);
+        const folderObj = app.vault.getFolderByPath(dir.replace(/\/$/, ''));
         if (!folderObj) return [];
         const files = folderObj.children.filter((c) => c instanceof TFile) as TFile[];
         const out: HarvestEntry[] = [];
