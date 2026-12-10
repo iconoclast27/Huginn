@@ -26,7 +26,7 @@
 import { Component, ItemView, MarkdownRenderer, WorkspaceLeaf, type ViewStateResult, type EventRef } from 'obsidian';
 import { ChatController, type ChatSession } from '../chat/chat.ts';
 import { emptyChatState, sanitizeChatState, type HuginnChatState } from './chat-state.ts';
-import { parseUserMemoryCommand } from '../memory/commands.ts';
+import { parseUserMemoryCommand, parseChatSaveCommand } from '../memory/commands.ts';
 import { ApprovalModal } from './approval-modal.ts';
 
 export const HUGINN_CHAT_VIEW_TYPE = 'huginn-chat';
@@ -138,39 +138,18 @@ export class HuginnChatView extends ItemView {
         if (!this.container) return;
         this.container.empty();
 
-        // Context header: full-width context line, then refresh button on its own line.
-        const header = this.container.createEl('div', { cls: 'huginn-chat-header' });
-        this.contextEl = header.createEl('div', { cls: 'huginn-chat-context' });
-        const refreshBtn = header.createEl('button', {
-            cls: 'huginn-chat-refresh',
-            text: 'Refresh context',
-        });
-        refreshBtn.addEventListener('click', () => {
-            void this.refreshContext(false);
-        });
-
-        const rememberBtn = header.createEl('button', {
-            cls: 'huginn-chat-remember',
-            text: 'Remember chat',
-        });
-        rememberBtn.addEventListener('click', () => {
-            void this.rememberChat();
-        });
-
-        const resetBtn = header.createEl('button', {
-            cls: 'huginn-chat-reset',
-            text: 'New chat',
-        });
-        resetBtn.addEventListener('click', () => {
-            void this.resetChat();
-        });
-
-        // Messages area
+        // ADR 15 layout batch (Dan's word 2026-12-10): message bubbles, then the
+        // prompt row with Send/Stop ADJACENT to the textarea, then the context
+        // line, then the equal-size bottom button row in EXACTLY the order
+        // [New Chat, Refresh Context]. The Remember-chat button is RETIRED: the
+        // routine rides the memory-command channel ("save this chat" →
+        // rememberChat(), handled in handleSend). A future attachment-button row
+        // just under the prompt line is R32 — on hold, do not author it here.
         this.messagesContainer = this.container.createEl('div', {
             cls: 'huginn-chat-messages',
         });
 
-        // Input area
+        // Input area — Send/Stop stays adjacent to the prompt (Dan's word 2026-12-10)
         const inputContainer = this.container.createEl('div', {
             cls: 'huginn-chat-input-container',
         });
@@ -191,6 +170,26 @@ export class HuginnChatView extends ItemView {
         });
         this.sendButton.addEventListener('click', () => {
             void this.handleSend();
+        });
+
+        // Context line — below the prompt row, above the button row (ADR 15).
+        this.contextEl = this.container.createEl('div', { cls: 'huginn-chat-context' });
+
+        // Bottom button row: equal size, EXACTLY this order (Dan's word 2026-12-10).
+        const buttonRow = this.container.createEl('div', { cls: 'huginn-chat-buttons' });
+        const resetBtn = buttonRow.createEl('button', {
+            cls: 'huginn-chat-button',
+            text: 'New Chat',
+        });
+        resetBtn.addEventListener('click', () => {
+            void this.resetChat();
+        });
+        const refreshBtn = buttonRow.createEl('button', {
+            cls: 'huginn-chat-button',
+            text: 'Refresh Context',
+        });
+        refreshBtn.addEventListener('click', () => {
+            void this.refreshContext(false);
         });
 
         this.applySessionToDom();
@@ -279,6 +278,17 @@ export class HuginnChatView extends ItemView {
         // If a previous abort left us loading, reset the button now.
         if (this.isLoading) {
             this.setLoading(false);
+            return;
+        }
+
+        // ADR 15 (Dan's word 2026-12-10): the Remember-chat button is retired;
+        // "save this chat" rides the SAME local channel as memory commands —
+        // intercepted before the model ever sees it, BEFORE the memory grammar
+        // so "remember this chat" saves the chat instead of memorizing a note
+        // that says "this chat".
+        if (parseChatSaveCommand(text)) {
+            this.inputEl.value = '';
+            await this.rememberChat();
             return;
         }
 

@@ -67,10 +67,16 @@ export class ApprovalModal extends Modal {
             }
         }
 
+        // ADR 15 item 6b (Dan's word 2026-12-10): approvals for verbs that
+        // carry no diff entries render as a NORMAL approval window — the
+        // summary above plus the same Reject/Approve buttons, no empty
+        // two-column shell. Diff-backed approvals keep the ADR 10 columns.
         const entries = renderDiff(this.request.diff);
-        const diffContainer = contentEl.createEl('div', { cls: 'huginn-diff-container' });
-        for (const entry of entries) {
-            this.renderDiffEntry(diffContainer, entry);
+        if (entries.length > 0) {
+            const diffContainer = contentEl.createEl('div', { cls: 'huginn-diff-container' });
+            for (const entry of entries) {
+                this.renderDiffEntry(diffContainer, entry);
+            }
         }
 
         const buttonRow = contentEl.createDiv({ cls: 'huginn-approval-buttons' });

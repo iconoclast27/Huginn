@@ -23,6 +23,19 @@ const COMMAND_PATTERNS: { type: UserMemoryCommand['type']; regex: RegExp }[] = [
     { type: 'remember', regex: /^\s*remember\b\s*(?:that\s*)?(.+)$/is },
 ];
 
+/**
+ * ADR 15 (Dan's word 2026-12-10): the Remember-chat button is retired, so the
+ * chat-save routine rides the SAME local-command channel as user memory —
+ * "save this chat" (also "remember this/the chat"). Checked BEFORE
+ * parseUserMemoryCommand at the chat surface so the memory grammar cannot
+ * swallow the phrase as a note literally saying "this chat".
+ */
+const CHAT_SAVE_PATTERN: RegExp = /^\s*(?:save|remember)\s+(?:this|the)\s+chat\s*[.!?]?\s*$/i;
+
+export function parseChatSaveCommand(text: string): boolean {
+    return CHAT_SAVE_PATTERN.test(text);
+}
+
 export function parseUserMemoryCommand(text: string): UserMemoryCommand | null {
     const trimmed = text.trim();
     if (trimmed.length === 0) return null;

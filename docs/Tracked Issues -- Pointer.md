@@ -20,7 +20,11 @@ Chat scroll position resets on click inside the chat frame. Fix landed 2026-12-0
 
 ## R27 (2026-12-09)
 
-Chat interface frame visual polish — design task. New open finding in canonical docket; target style must be ruled before CSS/DOM implementation in `Huginn/src/ui/chat-view.ts` and `Huginn/styles.css`. Smoke-owed.
+Chat interface frame visual polish — **CLOSED by ruling 2026-12-10 and LANDED unreleased above 0.1.0-test.27, smoke-owed**: law rides `docs/decisions/adr-15.md` (Accepted — the six-item layout/colour/save-chat/diff-paint batch); machine side NEW `H-f62` red-first grammar pin, chain 34 × GREEN exit 0, typecheck exit 0; DOM/colour/modal halves smoke-owed. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
+
+## R32 (2026-12-10)
+
+Attachment-button row below the prompt line — **OPEN, ON HOLD, nothing authored**: named in the R27 batch ruling as an open item for later functionality; opens on its own future word. Canonical docket row in `Muninn/docs/Tracked Issues.md`.
 
 ## R28 (2026-12-09)
 
