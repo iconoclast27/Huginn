@@ -79,7 +79,7 @@ code as code moves, ADR-17). `docs/Huginn Plugin 2 Harness.md` is the canonical 
 `Muninn/docs/Combined Testing Schedule.md`) is the living manual-smoke contract,
 version-pinned; `docs/TestReport.md` is the smoke record of record. Manual smoke is Dan's act in Obsidian;
 fixture-green is not production-live. **The tracked-issues docket is canonical in Muninn**
-(`Muninn/docs/Tracked Issues.md`); Huginn keeps `docs/Tracked Issues -- Pointer.md` and no issue list of its
+(`docs/Docket - Huginn.md`); Huginn keeps no issue list of its own and keeps the docket's pointer stub
 own. **A working document that outlives one task lives in the repo; nothing is kept twice for provenance,
 because stating a fact twice is a drift opportunity** (Muninn `docs/decisions/adr-40.md`).
 Every durable fact is mined into the canonical set; `docs/archive/`

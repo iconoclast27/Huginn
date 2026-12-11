@@ -24,7 +24,6 @@ The law lives in **Muninn** — Huginn keeps pointer stubs only (single source o
 - Design law → [`Muninn/docs/Design Report.md`](../Muninn/docs/Design%20Report.md) (stub:
   [`docs/Design Report -- Pointer.md`](docs/Design%20Report%20--%20Pointer.md))
 - Ruling document → [`Muninn/docs/Restart Ledger.md`](../Muninn/docs/Restart%20Ledger.md)
-- Docket → [`Muninn/docs/Tracked Issues.md`](../Muninn/docs/Tracked%20Issues.md)
 - Law apparatus → [`docs/decisions/index.md`](docs/decisions/index.md) (Huginn owns its own decisions;
   shared doctrine is Muninn's)
 - Release doctrine → Muninn's `docs/Release Ritual -- Walkthrough.md` (pointer stub)

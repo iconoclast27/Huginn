@@ -57,4 +57,4 @@ ADR 14 Accepted a two-phase hybrid (`plan` → `write`) for `knowledge__research
 
 ## 4. Pointer
 
-Extends ADR 14 (`docs/decisions/adr-14.md`). Tracked as docket row R25 in the Huginn pointer stub and the canonical docket in `Muninn/docs/Tracked Issues.md`. Implementation awaits acceptance of this addendum.
+Extends ADR 14 (`docs/decisions/adr-14.md`). Tracked as docket row R25 in the Huginn pointer stub and the canonical docket in `docs/Docket - Huginn.md`. Implementation awaits acceptance of this addendum.

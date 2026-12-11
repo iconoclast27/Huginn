@@ -61,4 +61,4 @@ ADR 14 Addendum A staged the research pipeline (`plan` → `harvest` → `mine` 
 
 ## 4. Pointer
 
-Extends ADR 14 (`docs/decisions/adr-14.md`) and supersedes Addendum A's phased-model design. Tracked as docket row R25 in the Huginn pointer stub and the canonical docket in `Muninn/docs/Tracked Issues.md`.
+Extends ADR 14 (`docs/decisions/adr-14.md`) and supersedes Addendum A's phased-model design. Tracked as docket row R25 in the Huginn pointer stub and the canonical docket in `docs/Docket - Huginn.md`.

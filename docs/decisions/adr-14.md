@@ -76,4 +76,4 @@ Smoke showed that `qwen3.5:9b-32k` could not follow the staged `plan → harvest
 
 ## 4. Pointer
 
-Tracked as docket row R25 in the Huginn pointer stub; implementation landed, smoke-owed. See also the canonical docket in `Muninn/docs/Tracked Issues.md`.
+Tracked as docket row R25 in the Huginn pointer stub; implementation landed, smoke-owed. See also the canonical docket in `docs/Docket - Huginn.md`.
