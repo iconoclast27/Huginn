@@ -403,9 +403,14 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                     return outcome;
                 }
                 if (go.decision === 'declined') {
-                    // ADR 19 (2026-12-11): the decline is what the budget counts — the 'stopped'
-                    // branch above never reaches here (H-f44 V4 parity: an interrupt is not a decline).
-                    gateDeclines++;
+                    // ADR 19 (2026-12-11): the decline is what the budget counts — H-f44 V4 parity:
+                    // an interrupt is not a decline. ADR 20 (2026-12-11): only a MODAL decline
+                    // counts — a NEVER-mode refusal never consulted a modal (gate.ts:146-156, no
+                    // GateOutcome.approval), so it must never count or suppress; a modal decline
+                    // carries the consulted approval handle (gate.ts:31/:185).
+                    if (go.approval !== undefined) {
+                        gateDeclines++;
+                    }
                     messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(go.toolError?.content ?? 'declined', call.name, call.id) });
                     outcome.calls.push({ name: call.name, gated, decision: 'declined', toolCallId: call.id });
                     continue;

@@ -1,10 +1,10 @@
 # ADR 20 — The decline budget counts MODAL declines: a mode refusal that never opened a modal is not a decline Dan made
 
-**Status: Proposed 2026-12-11 (the executor's proposal — acceptance Dan's word owed; option sets below are
-complete).** Surfaced by Coder's landing review of the ADR 19 leg (chain 38 × GREEN, typecheck 0, reds
+**Status: Accepted 2026-12-11.** Dan's ruling act (verbatim "Accepted") over the option tables authored
+here (complete sets presented): **option A — the budget counts modal-declines only** (proposed recommendation).
+Surfaced by Coder's landing review of the ADR 19 leg (chain 38 × GREEN, typecheck 0, reds
 reproduced against `git archive HEAD` of `24f548c`): the leg as landed counts refusals that opened no modal,
-so ADR 19's own words ("the LOOP counts modals Dan declined") drift at the NEVER-mode site. Nothing here is
-implemented at this act.
+so ADR 19's own words ("the LOOP counts modals Dan declined") drift at the NEVER-mode site.
 
 ## Context (measured at the landed tree)
 
@@ -27,7 +27,7 @@ implemented at this act.
   `validator.ts:245`/`:272`), and `knowledge__research` is now always mutation (ADR 14 Addendum C; `gate.ts:142-143`
   comment). So `turn.ts:413-418`'s `not-gated` branch is defensive-only; no downgrade call needs the budget decided about.
 
-## Decision (proposed — acceptance Dan's)
+## Decision (Accepted 2026-12-11 — option A)
 
 1. **The budget counts declines that came from a modal.** A decline whose `GateOutcome.approval` is absent (a mode
    refusal: NEVER) never increments `gateDeclines`, and the budget block never suppresses it: the refusal keeps its
