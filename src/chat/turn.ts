@@ -254,14 +254,19 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
     // (a prior turn's read does not count).
     const readLedger = new Map<string, Array<[number, number]>>();
     const coversRead = (path: string, from: number, to: number): boolean => {
+        // union of this turn's regions (adjacent windows merge — [200,201] joins);
+        // the ADR 18 tooth requires the amend window [from,to] to sit INSIDE a union
+        // window that reaches `to` (a window above the delivered region is NO coverage).
         const intervals = [...(readLedger.get(path) ?? [])].sort((a, b) => a[0] - b[0]);
-        let cur = from;
+        const union: Array<[number, number]> = [];
         for (const [a, b] of intervals) {
-            if (a > cur + 1) break; // adjacent windows join (200 and 201 are neighbours)
-            if (b > cur) cur = b;
-            if (cur >= to) return true;
+            if (union.length > 0 && union[union.length - 1][1] >= a - 1) {
+                union[union.length - 1][1] = Math.max(union[union.length - 1][1], b);
+            } else {
+                union.push([a, b]);
+            }
         }
-        return false;
+        return union.some(([a, b]) => a <= from && b >= to);
     };
     // ADR 19 (2026-12-11): per-turn gate-decline budget — the LOOP counts modals
     // Dan declined; past the budget it stops OFFERING, never decides (ADR 01).

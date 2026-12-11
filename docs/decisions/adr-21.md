@@ -1,9 +1,10 @@
 # ADR 21 — The read-region report at the shipped surface: a clipped read claims only the note lines that reached the wire, clip marker and partial cut excluded
 
-**Status: Proposed 2026-12-11 (the executor's proposal — acceptance Dan's word owed; option sets below are
-complete).** Surfaced by Coder's landing review of the ADR 18 leg (chain 38 × GREEN, typecheck 0): the tooth is
+**Status: Accepted 2026-12-11.** Dan's ruling act (verbatim "So Option A and F1", presented as the complete
+option set) over the option tables authored here: **option A — tighten the report + not-shown pointer + new fixture
+face (F1)**. Surfaced by Coder's landing review of the ADR 18 leg (chain 38 × GREEN, typecheck 0): the tooth is
 policed at the loop, but the `readRegion` the loop trusts is COMPUTED at `src/harness/surface.ts` with no fixture
-referent, and the whole-body report over-claims at the clip boundary. Nothing here is implemented at this act.
+referent, and the whole-body report over-claims at the clip boundary.
 
 ## Context (measured at the landed tree)
 
@@ -29,7 +30,7 @@ referent, and the whole-body report over-claims at the clip boundary. Nothing he
   window starts (`surface.ts:156` `… not shown: lines ${section.next + 1}–… read the next window with fromLine=…`);
   the whole-body sites carry no such pointer today.
 
-## Decision (proposed — acceptance Dan's)
+## Decision (Accepted 2026-12-11 — option A, fixture face F1)
 
 1. **The whole-body and anchor-fallback reports count note lines only, and only fully delivered ones**: `to` is the
    last line whose text survived the clip in full (the marker line never counts; a line cut mid-line does not count —
@@ -43,27 +44,36 @@ referent, and the whole-body report over-claims at the clip boundary. Nothing he
 
 ## Ruling options (complete set — Dan's word owed)
 
-- **A** tighten the report (marker excluded, partial cut excluded) + add the not-shown pointer + new **H-f67** fixture
-  face at the shipped surface (proposed).
+- **A** tighten the report (marker excluded, partial cut excluded) + add the not-shown pointer + new **H-f68** fixture
+  face at the shipped surface (F1 — slot collision with the ADR 20 leg).
 - **B** tighten the report only, no copy change (a clipped whole-body read stays silent about what it hid).
 - **C** keep the report as landed and police it anyway (fixture face only — the over-claim stays live, so this
   records the shape rather than conforming it).
 - **D** status quo: no report tightening, no fixture referent (ADR 18's coverage law stands on the loop's honesty
   alone).
-- Fixture-face candidates: **F1** new H-f67 driving `createVerbExecutors`' `vault__readNote` over a > BODY_CAP body
-  (chain 38 → 39, f61's fake-app pattern measured at `src/fixtures/f61.ts:44-49`) · **F2** re-anchor f65 to import the
+- Fixture-face candidates: **F1** new H-f68 driving `createVerbExecutors`' `vault__readNote` over a > BODY_CAP body
+  (chain 39 → 40, f61's fake-app pattern measured at `src/fixtures/f61.ts:44-49` — the H-f67 slot is taken by the ADR 20 leg, so F1 names H-f68) · **F2** re-anchor f65 to import the
   shipped surface impl instead of the scripted fake (bigger blast: f65's notices/decisions assertions ride the fake's
   copy) · **F3** extend f61 with the readNote region assertions (its scenario owns context forwarding, so the row
   grows two concerns).
 
 ## Machine half (owed at the leg, not here)
 
-- **H-f67** red-first at the shipped-surface seam (f61's `createVerbExecutors` + fake-app pattern): a body longer than
+- **H-f68** red-first at the shipped-surface seam (f61's fake-app pattern, driven through the exported
+  `noteLinesDelivered` — `createVerbExecutors`' whole-body/anchor-fallback sites build on it): a body longer than
   `BODY_CAP` read whole → `readRegion.to` equals the last fully delivered note line (not `n + 1`, not the boundary
-  line cut mid-line), and the copy states the not-shown window with `fromLine=`; a numbered section read clipped by
-  the cap → `readRegion` equals exactly the surviving numbered range; and the loop pair (read → amend on the boundary
-  line) rejects with `amend-region-unread` where the tightened report no longer covers it — the tooth policed at the
-  SHIPPED report, not a fake's. Chain 38 → 39.
+  line cut mid-line), and the copy states the not-shown window with `fromLine=`; and the loop pair (read → amend
+  on the boundary line) rejects with `amend-region-unread` where the tightened report no longer covers it — the tooth
+  policed at the SHIPPED report, not a fake's. Chain 39 → 40.
+
+  Receipt landed (2026-12-11): red-first replay against `7e909b2` turn.ts (the committed tooth — `coversRead` walk
+  passes a window above the delivered union; `decision=declined`, V2 RED exit 1); GREEN against the fixed tree
+  (V1 3/3 + V2 1/1 — the tooth's union check conforming ADR 18 item 1; V3/green on the committed chain 39 × GREEN).
+  Teeth receipt note: the tooth's `coversRead` — a left-to-right union walk — was buggy: a boundary amend past the
+  delivered union passed (`cur` stayed `from` while the interval never joined), exactly the face the fixture V2
+  polices; the fix replaces the walk with an exact union-membership check (`a <= from && b >= to` against merged
+  intervals), pinned by f68 V2. The report sites (`surface.ts:143-146`/`:149-152`) tightened to the exported
+  `noteLinesDelivered`; the numbered-window site stays unchanged.
 - Re-run face owed after the leg: schedule block **H12** (read-before-amend rows 12.3/12.4) — a clipped read of the
   tested note (`Test Vault/Resource/Zettlr/…`, 241 lines measured) is exactly the shape that row exercises.
 

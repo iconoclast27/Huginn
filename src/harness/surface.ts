@@ -55,8 +55,33 @@ import type { ChatLlmClient } from '../llm/client.ts';
 const FOLDER_LIST_CAP = 200;
 const BODY_CAP = 8000;
 
+// ADR 21: the computed helper is exported for the F68 shipped-surface fixture — it is the
+// exact report the whole-body/anchor-fallback sites build, not a re-implementation.
+
 function clip(text: string): string {
     return text.length <= BODY_CAP ? text : `${text.slice(0, BODY_CAP)}\n… [truncated at ${BODY_CAP} characters]`;
+}
+
+// ADR 21 (2026-12-11): the whole-body/anchor-fallback report counts note lines
+// only — the clip marker never counts, and a line cut mid-line is not a delivered
+// line. The marker line is dropped (it is not a note line), and where the clip
+// cut something the copy gains the not-shown pointer the numbered site uses —
+// so a clipped read tells the model what it did not see and how to get it.
+export function noteLinesDelivered(body: string): { content: string; full: number; total: number; clipped: boolean } {
+    const total = body.replace(/\r?\n$/, '').split(/\r?\n/).length;
+    if (body.length <= BODY_CAP) {
+        return { content: body, full: total, total, clipped: false };
+    }
+    const prefix = body.slice(0, BODY_CAP);
+    const segments = prefix.split(/\r?\n/);
+    let full = 0;
+    for (let i = 0; i < segments.length - 1; i++) { full++; }
+    if (segments[segments.length - 1] === '') full++;
+    let clipped = `${prefix}\n… [truncated at ${BODY_CAP} characters]`;
+    if (full < total) {
+        clipped += `\n… not shown: lines ${full + 1}–${total} of ${total} — read the next window with fromLine=${full + 1}`;
+    }
+    return { content: clipped, full, total, clipped: true };
 }
 
 // A tag entry is a string or {tag} (Obsidian's frontmatter shape varies —
@@ -141,13 +166,13 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         const fromLine = a.fromLine;
         const hasAnchor = (heading !== undefined && heading !== null) || (fromLine !== undefined && fromLine !== null);
         if (!hasAnchor) {
-            const whole = clip(body);
-            return { content: whole, readRegion: { path: String(a.path), from: 1, to: Math.max(1, whole.replace(/\r?\n$/, '').split(/\r?\n/).length) } };
+            const { content: whole, full } = noteLinesDelivered(body);
+            return { content: whole, readRegion: { path: String(a.path), from: 1, to: Math.max(1, full) } };
         }
         const section = resolveSectionRegion(body, a, AMEND_READ_LINE_CAP);
         if (section === null) {
-            const whole = clip(body);
-            return { content: whole, readRegion: { path: String(a.path), from: 1, to: Math.max(1, whole.replace(/\r?\n$/, '').split(/\r?\n/).length) } };
+            const { content: whole, full } = noteLinesDelivered(body);
+            return { content: whole, readRegion: { path: String(a.path), from: 1, to: Math.max(1, full) } };
         }
         const numbered = renderNumberedLines(body, section.from, section.to);
         const header = `Note '${String(a.path)}' — lines ${section.from}–${section.to} of ${section.total} (numbered):`;
