@@ -48,6 +48,8 @@ import { normalizeKnowledgeFolder, buildAtomicNotePath, buildPromptPath, buildHa
 import type { VaultReader } from './obsidian-vault.ts';
 import type { MuninnApi, SemanticSearchResult, Hit } from '../muninn-api.ts';
 import type { TurnExecutor, TurnExecutorContext } from '../chat/turn.ts';
+import type { LoadedRecipe, GatheredInput, ApplyContext } from '../recipes/types.ts';
+import { createDefaultApplyRegistry } from './apply.ts';
 import type { HuginnSettings } from '../settings.ts';
 import type { AtomicNotePayload, KnowledgeSource } from './knowledge-helpers.ts';
 import type { ChatLlmClient } from '../llm/client.ts';
@@ -115,7 +117,7 @@ export interface SurfaceRead {
  *   a vault where Muninn was loaded and ready. The ride therefore re-reads the
  *   accessor at every call; null still answers honestly (absent/skew).
  */
-export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | null, getSettings: () => HuginnSettings, getLlmClient: () => ChatLlmClient | null = () => null): Record<string, TurnExecutor> {
+export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | null, getSettings: () => HuginnSettings, getLlmClient: () => ChatLlmClient | null = () => null, getRecipes?: () => LoadedRecipe[]): Record<string, TurnExecutor> {
     const reader: VaultReader = new ObsidianVaultReader(app);
 
     const guard = async (name: string, body: () => Promise<{ content: string; isError?: boolean }>): Promise<{ content: string; isError?: boolean }> => {
@@ -997,6 +999,65 @@ ${harvestContext}${existingContext}`;
         if (!tf || !(tf instanceof TFolder)) return { content: `No topic folder '${topicPath}' found.`, isError: true };
         const notes = tf.children.filter((c) => c instanceof TFile && c.path.endsWith('.md')).map((c) => c.path).sort();
         return { content: notes.length > 0 ? `Atomic notes in '${topic}':\n${notes.join('\n')}` : `No atomic notes in '${topic}'.` };
+    };
+
+    // --- recipe apply (R34, ADR 22 option A): the apply registry wired at the shipped surface.
+    //   A gated recipe call renders its apply-method to createDefaultApplyRegistry, runs it
+    //   (link-suggestion's append-section is the reference case), and reports the ApplyResult.
+    //   The apply leg never changes the prompt — the recipe catalog rides skill text only.
+    impls['recipe__apply'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+        const recipeName = String(a.recipeName ?? '').trim();
+        const recipe = (getRecipes?.() ?? []).find((r) => r.metadata.name === recipeName);
+        if (!recipe) {
+            return { content: `no recipe '${recipeName}' in the loaded catalog — check the recipe folder; nothing was applied.`, isError: true };
+        }
+        const targetPath = String(a.path ?? a.targetPath ?? '').trim();
+        if (targetPath === '') {
+            return { content: `recipe '${recipeName}' needs a vault-relative .md path to write to.`, isError: true };
+        }
+        const output = a.output !== undefined ? a.output : {};
+        const inputs: GatheredInput[] = [{ key: 'targetPath', value: targetPath }];
+        // The registry is backed by the app's vault primitives, duck-typed for the
+        // fixture harness (the fake-app precedent): no instanceof gate, so the real
+        // executor and the fixture drive it through the same shapes. Obsidian supplies
+        // fileManager.processFrontMatter at its real binding (obsidian.d.ts:4450); the
+        // fixture's fake app provides it per its own shape.
+        const registry = createDefaultApplyRegistry({
+            resolveFile: (path: string) => {
+                const f = app.vault.getAbstractFileByPath(path);
+                return f && typeof (f as { path?: string }).path === 'string' ? f : null;
+            },
+            readFile: async (file: unknown): Promise<string> => {
+                const path = (file as { path?: string }).path ?? '';
+                const f = app.vault.getAbstractFileByPath(path);
+                if (!f) return '';
+                return await app.vault.cachedRead(f as never);
+            },
+            writeFile: async (file: unknown, content: string): Promise<void> => {
+                const path = (file as { path?: string }).path ?? '';
+                const f = app.vault.getAbstractFileByPath(path);
+                if (!f) return;
+                await app.vault.modify(f as never, content);
+            },
+            processFrontMatter: async (file: unknown, fn: (frontmatter: Record<string, unknown>) => void): Promise<void> => {
+                const path = (file as { path?: string }).path ?? '';
+                const f = app.vault.getAbstractFileByPath(path);
+                if (!f) return;
+                const fileManager = (app as unknown as { fileManager?: { processFrontMatter?: (file: unknown, fn: (frontmatter: Record<string, unknown>) => void) => Promise<void> } }).fileManager;
+                if (fileManager?.processFrontMatter) {
+                    await fileManager.processFrontMatter(f as never, fn);
+                } else if (f) {
+                    await (app.vault as unknown as { processFrontMatter?: (file: unknown, fn: (frontmatter: Record<string, unknown>) => void) => Promise<void> }).processFrontMatter?.(f, fn);
+                }
+            },
+        });
+        const routine = registry.get(recipe.applyMethod);
+        if (!routine) {
+            return { content: `recipe '${recipeName}' declares apply method '${recipe.applyMethod}' — no routine for it; nothing was applied.`, isError: true };
+        }
+        const ctx: ApplyContext = { recipe, output, inputs };
+        const result = await routine(ctx);
+        return { content: `Apply '${recipe.metadata.name}' via '${recipe.applyMethod}': ${result.message}`, isError: !result.applied };
     };
 
     // The guard wraps every impl: a thrown Obsidian failure becomes a

@@ -76,6 +76,23 @@ export function buildApprovalRequest(
         };
     }
 
+    // ADR 22 (2026-12-11): recipe__apply is a gated mutation that runs the
+    // recipe's declared apply method; build a descriptive diff naming the
+    // recipe and the vault path it writes to.
+    if (name === 'recipe__apply') {
+        const recipeName = String(resolved.recipeName ?? '');
+        const target = String(resolved.path ?? '');
+        const summary = recipeName && target
+            ? `Apply recipe '${recipeName}' to '${target}'`
+            : `Apply recipe (${recipeName || 'unnamed'}) to '${target || 'unknown'}'`;
+        return {
+            diffText: JSON.stringify({ changes: [{ path: target, oldValue: '', newValue: summary }] }),
+            output: resolved,
+            recipeName: name,
+            targetPath: target || undefined,
+        };
+    }
+
     // ADR 13 extension: vault__pdfToImages is a file-creating mutation but has no
     // oldContent/newContent pair, so the generic diff would show "No changes."
     // Build a descriptive diff naming the source PDF and target folder.

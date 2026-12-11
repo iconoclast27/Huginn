@@ -89,6 +89,8 @@ const GATED_SET = [
     'knowledge__research',
     // ADR 17 (2026-12-10): one anchored region, harness-spliced — a mutation
     'vault__amend',
+    // ADR 22 (2026-12-11): the apply-method registry at the shipped surface — a mutation
+    'recipe__apply',
 ];
 
 function main(): void {

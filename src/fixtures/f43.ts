@@ -93,6 +93,9 @@ function wellFormedArgs(verb: ManifestVerbShim): Record<string, unknown> {
         atomic_note: 'claim',
         phase: 'plan',
         sources: [{ url: 'https://example.invalid', title: 'Example', retrieved: '2026-12-09', claim: 'claim' }],
+        // ADR 22 (2026-12-11): recipe__apply — a loaded recipe name and the output object it fills
+        recipeName: 'link-suggestion',
+        output: { items: ['notes/gamma.md'] },
     };
     for (const key of verb.parameters.required ?? []) args[key] = sample[key];
     // ADR 17 (2026-12-10): a verb declaring heading or fromLine/toLine properties

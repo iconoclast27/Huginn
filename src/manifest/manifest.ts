@@ -292,6 +292,18 @@ export const MANIFEST: readonly ManifestVerb[] = [
         surface: 'official',
     },
 
+    {
+        name: 'recipe__apply',
+        description: 'Apply a loaded skill recipe declared for the vault write it proposes: the harness runs the recipe\'s declared apply method (append-section and friends) and reports the applied message; the write is gated before it runs. The recipe catalog stays prompt-text only — this verb runs the declared apply, not the prompt.',
+        parameters: { type: 'object', properties: {
+            recipeName: { type: 'string', description: 'name of a loaded recipe in the recipe folder (e.g. link-suggestion)' },
+            path: { type: 'string', description: 'vault-relative .md path the recipe writes to' },
+            output: { type: 'object', description: 'the JSON object the recipe fills — the proposal values the apply method consumes, e.g. { items: [...] }' },
+        }, required: ['recipeName', 'path'] },
+        mutation: true,
+        surface: 'official',
+        pathClass: 'note',
+    },
     // --- Write set: EXACTLY the families D-4's gate law covers (Design Report §1) ---
     {
         name: 'vault__create',
