@@ -138,14 +138,14 @@ export function resolveAmendRegion(body: string, args: Record<string, unknown>):
             return { ok: false, reject: `no heading '${headingRaw}' in the note — its headings are: ${listed || '(the note has no headings)'} — anchor one of these or name a line range.` };
         }
         if (hits.length >= 2) {
-            return { ok: false, reject: `heading '${headingRaw}' occurs ${hits.length} times (lines ${hits.join(', ')}) — it is not unique; name a line range instead (nothing is guessed).` };
+            return { ok: false, reject: `heading '${headingRaw}' occurs ${hits.length} times (lines ${hits.join(', ')}) — it is not unique; read the section you mean with vault__readNote ('heading' or 'fromLine'/'lineCount'), then name a line range from the numbered lines (nothing is guessed).` };
         }
         const headingLine = hits[0];
         const level = headings.find(h => h.line === headingLine)!.level;
         const section = sectionSpan(headings.map(h => ({ level: h.level, line: h.line })), headingLine, level, total);
         const span = section.to - section.from + 1;
         if (span > AMEND_SPAN_CAP) {
-            return { ok: false, reject: `the section spans ${span} lines — a single amend replaces at most ${AMEND_SPAN_CAP}; name a line range inside it.` };
+            return { ok: false, reject: `the section spans ${span} lines — a single amend replaces at most ${AMEND_SPAN_CAP}; read it with vault__readNote ('heading' gives a window), then name a line range inside it from the numbered lines.` };
         }
         resolved = { fromLine: section.from, toLine: section.to, headingLine };
     } else {
@@ -163,7 +163,7 @@ export function resolveAmendRegion(body: string, args: Record<string, unknown>):
         }
         const span = to - from + 1;
         if (span > AMEND_SPAN_CAP) {
-            return { ok: false, reject: `the region spans ${span} lines — a single amend replaces at most ${AMEND_SPAN_CAP}; name a smaller region.` };
+            return { ok: false, reject: `the region spans ${span} lines — a single amend replaces at most ${AMEND_SPAN_CAP}; name a smaller region inside the lines you read with vault__readNote.` };
         }
         resolved = { fromLine: from, toLine: to, headingLine: 0 };
     }

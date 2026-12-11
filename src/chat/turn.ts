@@ -184,7 +184,7 @@ export interface TurnExecutorContext {
     onProgress(text: string): void;
 }
 
-export type TurnExecutor = (resolved: Record<string, unknown>, ctx?: TurnExecutorContext) => Promise<{ content: string; isError?: boolean }>;
+export type TurnExecutor = (resolved: Record<string, unknown>, ctx?: TurnExecutorContext) => Promise<{ content: string; isError?: boolean; readRegion?: { path: string; from: number; to: number } }>;
 
 export interface TurnOptions {
     transport: TurnLlmClient;
@@ -213,7 +213,7 @@ export interface TurnOptions {
 export interface TurnCallRecord {
     name: string;
     gated: boolean;
-    decision: 'applied' | 'declined' | 'stopped' | 'rejected-validator' | 'malformed-args' | 'no-executor' | 'router-refused' | 'rejected-amend-region';
+    decision: 'applied' | 'declined' | 'stopped' | 'rejected-validator' | 'malformed-args' | 'no-executor' | 'router-refused' | 'rejected-amend-region' | 'amend-region-unread' | 'decline-budget';
     toolCallId: string;
 }
 
@@ -249,6 +249,24 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
     }
     messages.push(userMessage);
     let webReadingExecuted = false;
+    // ADR 18 (2026-12-11): per-turn read ledger — each delivered vault__readNote
+    // region per path; an amend window must be covered by THIS turn's union
+    // (a prior turn's read does not count).
+    const readLedger = new Map<string, Array<[number, number]>>();
+    const coversRead = (path: string, from: number, to: number): boolean => {
+        const intervals = [...(readLedger.get(path) ?? [])].sort((a, b) => a[0] - b[0]);
+        let cur = from;
+        for (const [a, b] of intervals) {
+            if (a > cur + 1) break; // adjacent windows join (200 and 201 are neighbours)
+            if (b > cur) cur = b;
+            if (cur >= to) return true;
+        }
+        return false;
+    };
+    // ADR 19 (2026-12-11): per-turn gate-decline budget — the LOOP counts modals
+    // Dan declined; past the budget it stops OFFERING, never decides (ADR 01).
+    const GATE_DECLINE_BUDGET = 2;
+    let gateDeclines = 0;
     const traceOn = opts.traceVerbosity === true;
     if (traceOn) {
         laneTrace(`turn start bound=${opts.turnOpBound} system=${systemText.length}b ` +
@@ -306,7 +324,11 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
             }
             const verdict: ToolCallVerdict = validateToolCall(call.name, args);
             if (!verdict.ok) {
-                messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(verdict.toolError?.content ?? 'call rejected by the validator', call.name, call.id) });
+                const validatorReject = verdict.toolError?.content ?? 'call rejected by the validator';
+                messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(validatorReject, call.name, call.id) });
+                // ADR 18 ruling B (2026-12-11): machine rejects surface in chat too.
+                outcome.notices.push(validatorReject);
+                opts.onNotice?.(validatorReject);
                 if (traceOn) { laneTrace(`reject=${call.name} validator: ${(verdict.toolError?.content ?? 'call rejected by the validator').slice(0, 120)}`); }
                 outcome.calls.push({ name: call.name, gated: false, decision: 'rejected-validator', toolCallId: call.id });
                 continue;
@@ -333,12 +355,43 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                     };
                     const amendOutcome = resolveAmendRegion(oldContent ?? '', args2);
                     if (!amendOutcome.ok) {
-                        messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(amendOutcome.reject ?? 'amend region rejected', call.name, call.id) });
+                        const amendReject = amendOutcome.reject ?? 'amend region rejected';
+                        messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(amendReject, call.name, call.id) });
+                        // ADR 18 ruling B (2026-12-11): machine rejects surface in chat too.
+                        outcome.notices.push(amendReject);
+                        opts.onNotice?.(amendReject);
                         if (traceOn) { laneTrace(`reject=${call.name} amend-region: ${(amendOutcome.reject ?? 'amend region rejected').slice(0, 120)}`); }
                         outcome.calls.push({ name: call.name, gated: false, decision: 'rejected-amend-region', toolCallId: call.id });
                         continue;
                     }
+                    // ADR 18 (2026-12-11): read-before-amend tooth over BOTH anchor modes —
+                    // the resolved window must be covered by a region this turn DELIVERED.
+                    const amendRegion = amendOutcome.resolved;
+                    const amendPathKey = String(verdict.resolved.path ?? '');
+                    if (amendRegion === undefined
+                        || !coversRead(amendPathKey, amendRegion.fromLine, amendRegion.toLine)) {
+                        const unreadFrom = amendRegion ? amendRegion.fromLine : 0;
+                        const unreadTo = amendRegion ? amendRegion.toLine : 0;
+                        const unreadCopy = `vault__amend covers lines ${unreadFrom}–${unreadTo} of '${amendPathKey}' this turn never read — read that region first with vault__readNote ('heading' or 'fromLine'/'lineCount'), then amend from the numbered lines; nothing was applied.`;
+                        messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(unreadCopy, call.name, call.id) });
+                        if (traceOn) { laneTrace(`reject=${call.name} amend-region-unread`); }
+                        outcome.notices.push(unreadCopy);
+                        opts.onNotice?.(unreadCopy);
+                        outcome.calls.push({ name: call.name, gated: false, decision: 'amend-region-unread', toolCallId: call.id });
+                        continue;
+                    }
                     previewNew = amendOutcome.newContent!;
+                }
+                // ADR 19 (2026-12-11): per-turn decline budget — past it, no modal is offered.
+                // The budget stops the OFFER; it never decides for Dan (ADR 01 NEVER auto-refuses).
+                if (gateDeclines >= GATE_DECLINE_BUDGET) {
+                    const budgetCopy = `already declined ${gateDeclines} changes this turn — no further modal for this turn. If a change is still wanted, say so in your answer or start a new request; nothing was applied.`;
+                    messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(budgetCopy, call.name, call.id) });
+                    if (traceOn) { laneTrace(`decline-budget=${call.name} declines=${gateDeclines}`); }
+                    outcome.notices.push(budgetCopy);
+                    opts.onNotice?.(budgetCopy);
+                    outcome.calls.push({ name: call.name, gated: false, decision: 'decline-budget', toolCallId: call.id });
+                    continue;
                 }
                 const go: GateOutcome = await routeThroughGate(opts.gate, call.name, buildApprovalRequest(call.name, verdict.resolved, oldContent, previewNew), opts.signal, { mode: opts.policy.mode, externalReadingThisTurn: webReadingExecuted });
                 if (traceOn) { laneTrace(`gate=${call.name} mode=${opts.policy.mode} web=${webReadingExecuted} decision=${go.decision}`); }
@@ -350,6 +403,9 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
                     return outcome;
                 }
                 if (go.decision === 'declined') {
+                    // ADR 19 (2026-12-11): the decline is what the budget counts — the 'stopped'
+                    // branch above never reaches here (H-f44 V4 parity: an interrupt is not a decline).
+                    gateDeclines++;
                     messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: true, content: wrapToolData(go.toolError?.content ?? 'declined', call.name, call.id) });
                     outcome.calls.push({ name: call.name, gated, decision: 'declined', toolCallId: call.id });
                     continue;
@@ -386,6 +442,14 @@ export async function runTurn(userText: string, opts: TurnOptions): Promise<Turn
             messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, is_error: res.isError === true ? true : undefined, content: wrapToolData(res.content, call.name, call.id) });
             outcome.calls.push({ name: call.name, gated, decision: 'applied', toolCallId: call.id });
             if (res.isError !== true) outcome.lastToolResult = res.content;
+            // ADR 18: record the region the read actually DELIVERED — a clipped read
+            // reports only the lines that reached the wire (surface.ts computes it).
+            if (call.name === 'vault__readNote' && res.isError !== true && res.readRegion) {
+                const lr = res.readRegion;
+                const intervals = readLedger.get(lr.path) ?? [];
+                intervals.push([Math.min(lr.from, lr.to), Math.max(lr.from, lr.to)]);
+                readLedger.set(lr.path, intervals);
+            }
             if ((opts.webToolClass ?? webClassFromManifest)(call.name)) webReadingExecuted = true;
         }
     }

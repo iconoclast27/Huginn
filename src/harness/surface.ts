@@ -108,7 +108,7 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
 
     // Impl shape: every impl answers {content[, isError]} and never gates —
     // gating is the router's (gate.ts); this map is the surface's reach.
-    const impls: Record<string, (a: Record<string, unknown>, ctx?: TurnExecutorContext) => Promise<{ content: string; isError?: boolean }>> = {};
+    const impls: Record<string, (a: Record<string, unknown>, ctx?: TurnExecutorContext) => Promise<{ content: string; isError?: boolean; readRegion?: { path: string; from: number; to: number } }>> = {};
 
     // --- structure reads (verb-surface §1/§2) ---
     impls['vault__listFolder'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
@@ -134,22 +134,39 @@ export function createVerbExecutors(app: App, getMuninnApi: () => MuninnApi | nu
         const more = folder.children.length - kids.length;
         return { content: clip(`Children of '${folder.path}' (${folder.children.length} total${more > 0 ? `, ${more} not shown` : ''})\n${lines.join('\n')}`) };
     };
-    impls['vault__readNote'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> => {
+    impls['vault__readNote'] = async (a: Record<string, unknown>): Promise<{ content: string; isError?: boolean; readRegion?: { path: string; from: number; to: number } }> => {
         const body = await reader.readFile(String(a.path));
         if (body === null) return { content: `no note '${String(a.path)}' in the vault.`, isError: true };
         const heading = a.heading;
         const fromLine = a.fromLine;
         const hasAnchor = (heading !== undefined && heading !== null) || (fromLine !== undefined && fromLine !== null);
-        if (!hasAnchor) return { content: clip(body) };
+        if (!hasAnchor) {
+            const whole = clip(body);
+            return { content: whole, readRegion: { path: String(a.path), from: 1, to: Math.max(1, whole.replace(/\r?\n$/, '').split(/\r?\n/).length) } };
+        }
         const section = resolveSectionRegion(body, a, AMEND_READ_LINE_CAP);
-        if (section === null) return { content: clip(body) };
+        if (section === null) {
+            const whole = clip(body);
+            return { content: whole, readRegion: { path: String(a.path), from: 1, to: Math.max(1, whole.replace(/\r?\n$/, '').split(/\r?\n/).length) } };
+        }
         const numbered = renderNumberedLines(body, section.from, section.to);
         const header = `Note '${String(a.path)}' — lines ${section.from}–${section.to} of ${section.total} (numbered):`;
         let content = header + '\n' + numbered;
         if (section.truncated) {
             content += '\n' + `… not shown: lines ${section.next + 1}–${section.total} of ${section.total} — read the next window with fromLine=${section.next + 1}, or read one section at a time.`;
         }
-        return { content: clip(content) };
+        const delivered = clip(content);
+        let deliveredFrom = 0;
+        let deliveredTo = 0;
+        for (const rendered of delivered.split('\n')) {
+            const numbered = /^(\d+)\t/.exec(rendered);
+            if (numbered) {
+                if (deliveredFrom === 0) deliveredFrom = Number(numbered[1]);
+                deliveredTo = Number(numbered[1]);
+            }
+        }
+        if (deliveredFrom === 0) return { content: delivered };
+        return { content: delivered, readRegion: { path: String(a.path), from: deliveredFrom, to: deliveredTo } };
     };
 
     const cacheOf = async (path: string): Promise<Record<string, unknown> | null> => {
