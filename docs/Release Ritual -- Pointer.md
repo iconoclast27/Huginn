@@ -4,6 +4,10 @@
 > measurements below (`aa42ec2`, `c4b103e`, the `0.1.0-test.20` act) are pre-restart records. The ritual
 > itself is unchanged; the new lineage's first release act is gated at step 7 (Restart Ledger §9).
 
+> **Amendment 2026-12-13 (Restart Ledger §31 — dependency form):** "first release act gated at step 7" was
+> corrected by §25 and re-read by §31: test releases are gated by the machine line ONLY — step 7's merged
+> smoke gates promotion/stable and consumes the test release. Pointer only — the ruling lives at §31.
+
 **Owned by Muninn.** Canonical copy: `Muninn/docs/Release Ritual -- Walkthrough.md`.
 This file is a pointer, not authoritative (docket T16, ruling 4; Huginn ADR-8, ADR-20).
 
