@@ -81,7 +81,7 @@ version-pinned; `docs/TestReport.md` is the smoke record of record. Manual smoke
 fixture-green is not production-live. **The tracked-issues docket is central — one per repo at
 `~/Projects/docs/Docket - <Repo>.md`** (`~/Projects/docs/Docket - Huginn.md`, NOT this repo's `docs/`; shared/door
 rows R3, R4, R8, R9, R10 canonical in `~/Projects/docs/Docket - Muninn.md`); Huginn keeps no issue list of its own,
-and its docket pointer stub is `docs/Tracked Issues -- Pointer.md`. **A working document that outlives one task lives in the repo; nothing is kept twice for provenance,
+and its docket is `docs/Docket - Huginn.md`. **A working document that outlives one task lives in the repo; nothing is kept twice for provenance,
 because stating a fact twice is a drift opportunity** (Muninn `docs/decisions/adr-40.md`).
 Every durable fact is mined into the canonical set; `docs/archive/`
 **was deleted 2026-11-17** (Phase 5, Dan's authorization) — the record is `docs/Initial Design Report.md`

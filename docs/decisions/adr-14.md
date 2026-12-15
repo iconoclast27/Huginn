@@ -26,7 +26,7 @@
 - System prompt in `src/chat/chat.ts` teaches the two-phase research flow.
 - Default recipe `knowledge-research.md` added and bundled in `src/recipes/bundled.ts`.
 - Machine half: `src/fixtures/f42.ts` and `src/fixtures/f43.ts` re-anchored; new `src/fixtures/f56.ts` exercises helpers.
-- Docket row R25 added to the Huginn pointer stub, pointing here.
+- Docket row R25 added to the Huginn docket, pointing here.
 
 ## 2a. Dated addendum — staged pipeline + SEARXNG backend option (2026-12-10)
 
@@ -76,4 +76,4 @@ Smoke showed that `qwen3.5:9b-32k` could not follow the staged `plan → harvest
 
 ## 4. Pointer
 
-Tracked as docket row R25 in the Huginn pointer stub; implementation landed, smoke-owed. See also the canonical docket in `docs/Docket - Huginn.md`.
+Tracked as docket row R25 in the Huginn docket; implementation landed, smoke-owed. See also the canonical docket in `docs/Docket - Huginn.md`.
